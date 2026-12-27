@@ -4,6 +4,21 @@ Das Projekt bündelt keine der folgenden ausführbaren Programme, Geräte-
 Komponenten oder Schriftdateien. Die MIT-Lizenz des eigenen Codes ändert deren
 jeweilige Lizenz nicht.
 
+## Ursprüngliches Projekt: re-kindle
+
+- Projekt und Autor: **re-kindle** von **Abdennour Kharouri**,
+  <https://github.com/abdenourgnx/re-kindle>.
+- Herkunft: Der private Entwicklungsverlauf beginnt mit demselben
+  Initial-Commit `d1cd993` wie das Original-Repo; dieser öffentliche Export
+  wurde mit frischer Historie gestartet. Er enthält eine stark weiterentwickelte
+  Paperwhite-4-Ableitung statt einer unveränderten Kopie.
+- Lizenzstatus: Das Original-Repo enthält keine formale Lizenz. Nach Angabe
+  des Projektbetreuers hat der Originalautor die weitere Nutzung und
+  Veränderung über Reddit implizit erlaubt. Die MIT-Lizenz dieses Exports
+  bezieht sich auf die eigenständige Weiterentwicklung und die öffentlichen
+  API-Integrationen; sie wird nicht als nachträgliche formale Lizenz des
+  Originalprojekts dargestellt.
+
 ## FBInk
 
 - Projekt: **NiLuJe/FBInk**, <https://github.com/NiLuJe/FBInk>

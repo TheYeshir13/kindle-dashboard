@@ -93,6 +93,14 @@ ausschließlich `preview-weather.csv`; echte oder runtime-artige `weather.csv`
 wird nicht überschrieben. Erzeugte HTML-/PNG-Dateien und Fixtures sind ignoriert.
 Weitere Regeln stehen in `CONTRIBUTING.md`.
 
+## Herkunft
+
+Dieses Projekt begann mit dem KT2-Dashboard **re-kindle** von **Abdennour
+Kharouri**, <https://github.com/abdenourgnx/re-kindle>. Die ursprüngliche
+600x800-Version wurde für den Paperwhite 4 portiert und anschließend um
+eigene Views, Kacheln und Werkzeuge erweitert. Dem Originalautor gilt unser
+ausdrücklicher Dank.
+
 ## Daten und Attribution
 
 - Wetterdaten: **Open-Meteo**, <https://open-meteo.com/>, Daten nach
@@ -108,6 +116,9 @@ Weitere Regeln stehen in `CONTRIBUTING.md`.
 ## Lizenz
 
 Eigener Code und die generierten Projekt-Icons stehen unter der MIT-Lizenz,
-siehe `LICENSE`. Drittkomponenten und Datenquellen haben eigene Bedingungen,
-siehe `THIRD_PARTY.md`. Die MIT-Lizenz ändert insbesondere nicht die
-GPL-Bedingungen von FBInk oder BusyBox.
+siehe `LICENSE`. Diese Lizenz bezeichnet die eigenständige Weiterentwicklung
+und die öffentlichen API-Integrationen; sie wird nicht als nachträgliche
+formale Lizenz des Originalprojekts **re-kindle** dargestellt. Herkunft,
+Lizenzstatus, Drittkomponenten und Datenquellen sind in `THIRD_PARTY.md`
+dokumentiert. Die MIT-Lizenz ändert insbesondere nicht die GPL-Bedingungen
+von FBInk oder BusyBox.
