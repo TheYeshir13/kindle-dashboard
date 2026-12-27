@@ -1,0 +1,42 @@
+.DS_Store
+._*
+
+# External host tools and device binaries (never bundled)
+busybox.exe
+busybox.sha256
+extensions/dashboard/bin/fbink
+
+# Private/local configuration and input data
+config.local.sh
+dates.txt
+muell.ics
+extensions/dashboard/local/
+weather.csv
+weather.new
+
+# Runtime state and logs
+*.log
+pid
+touch.pid
+tap
+tap.read
+autostart
+screen.new
+screen.key
+touch-*.bin
+probe.txt
+fbink-info.txt
+powerd.txt
+DASHBOARD-START.lock
+*.install-tmp
+*.deploy-tmp
+
+# Generated host-side previews and fixtures
+preview*.html
+preview*.png
+preview-weather.csv
+
+# Host-side snapshots/work directories
+kindle-root/
+kindle-snapshot/
+kindle-deploy-log/

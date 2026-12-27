@@ -1,0 +1,418 @@
+#!/bin/sh
+# Fetches the weather over Wi-Fi and draws the dashboard with FBInk, forever.
+# Pauses the Kindle's own UI (cvm) so nothing draws over it; tapping the Home
+# configured place name at the top left runs stop.sh, which resumes the UI and goes to the home screen.
+# To save battery, between refreshes Wi-Fi is off and the Kindle is suspended (the e-ink
+# keeps showing the dashboard); an RTC alarm wakes it for the next refresh. Taps don't
+# work while it sleeps: the power button wakes it for IDLE seconds of tabs/Home.
+# Battery savers: hourly refreshes, none at NIGHT, and no redraw when the screen
+# would come out the same.
+#
+# Views: "home" (start overview: weather tile, date tile with holiday line and
+# compact countdown tile) is the default and the only view that suspends; tapping
+# the weather tile opens "today" (navigation row with a "‹ Übersicht" back link
+# and the Heute/10 Tage tabs, one full-width weather tile with all details inside,
+# two hourly rows); "10d" is the 10-day detail view; tapping the waste tile opens
+# "muell" (waste calendar as month pages, all appointments of muell.ics, no
+# weather needed). Tapping the left/right half of the countdown
+# tile switches the shown countdown; a horizontal swipe starting inside the
+# tile does the same (left = next, right = previous). On "muell", taps on the
+# left/right screen half and horizontal swipes page the months. Idle returns to "home".
+
+# Tuning knobs
+PLACE="Beispielstadt"      # synthetic default; override in config.local.sh
+LAT=49.0
+LON=10.0
+TIMEZONE="Europe%2FBerlin"
+INTERVAL=3600               # seconds between weather refreshes (forecasts update about hourly)
+NIGHT="1 7"                 # local hours with no refreshes: from 01:00 it sleeps until 07:00
+                            # (empty = refresh all night)
+IDLE=60                     # seconds after the last touch (or a power-button wake) before going
+                            # back to the home overview and to sleep
+WIFI_WAIT=60                # longest wait for Wi-Fi to bring data after turning it on; the fetch
+                            # happens as soon as it works
+SLEEP=1                     # 1 = suspend between refreshes, 0 = stay awake (Wi-Fi still goes off)
+TOUCH=${TOUCH:-/dev/input/event2}  # touchscreen device; overridable for host tests
+SWIPE_MIN=40                # horizontal px distance for a swipe vs. a tap (observed tap
+                            # jitter stays below ~15 px, deliberate wipes start around 40)
+HOME_ZONE="393 94"          # touching the place name (left of x=393, above y=94) goes Home
+NAV_TOP=94                  # detail views: navigation band from y=NAV_TOP (must equal
+NAV_BOTTOM=177              # HOME_ZONE's y) to here: x < NAV_BACK_X -> "‹ Übersicht",
+NAV_BACK_X=300              # x < NAV_MID_X -> tab "Heute", otherwise tab "10 Tage".
+NAV_MID_X=668               # (NAV_BACK_X/NAV_MID_X must match NBX/NMX in render.awk)
+WEATHER_TILE="36 110 490 510"  # home: weather tile as x y w h; a tap inside opens "today".
+                            # (must match TX1/TY/TW/TH in render.awk)
+COUNTDOWN_TILE="36 640 490 320"  # home: compact countdown tile as x y w h; a tap on the
+                            # left/right half shows the previous/next countdown
+                            # (must match CX/CY/CW/CH in render.awk)
+WASTE_TILE="546 640 490 320"    # home: waste tile as x y w h; a tap inside opens the
+                            # month-page waste detail view "muell"
+                            # (must match MX/MY/MW/MH in render.awk)
+FONT=""                     # leave empty to pick a Kindle system font automatically
+FONT_BOLD=""
+GREY=BLACK                  # colour of secondary text: BLACK, or a grey from GRAY1 (darkest) to GRAYE
+
+DIR=${DASH_DIR:-/mnt/us/extensions/dashboard}  # overridable for a Mac rehearsal
+POWER_STATE=${POWER_STATE:-/sys/power/state}
+RTC=${RTC:-${RTC_ROOT:-/sys/class/rtc}}
+# Optional local overrides. The public repo ships config.example.sh only;
+# config.local.sh is private and ignored by git. DASH_CONFIG is a host-test override.
+LOCAL_DIR=${LOCAL_DIR:-$DIR/local}
+CONFIG=${DASH_CONFIG:-$DIR/config.local.sh}
+if [ -f "$CONFIG" ]; then
+    . "$CONFIG"
+fi
+DATES_FILE=${DATES_FILE:-$LOCAL_DIR/dates.txt}
+MUELL_FILE=${MUELL_FILE:-$LOCAL_DIR/muell.ics}
+FBINK="$DIR/bin/fbink"
+# Plain http on purpose: the Kindle's old TLS stack may not manage modern https.
+# config.local.sh may supply the complete URL; otherwise build it from the location.
+if [ -z "${OPEN_METEO_URL:-}" ]; then
+    OPEN_METEO_URL="http://api.open-meteo.com/v1/forecast?latitude=$LAT&longitude=$LON&timezone=$TIMEZONE&forecast_days=10&format=csv&current=temperature_2m,weather_code,relative_humidity_2m,is_day,apparent_temperature,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max,sunshine_duration"
+fi
+URL=$OPEN_METEO_URL
+
+# Create an optional input without ever truncating an existing path. Only
+# readable regular files and the explicit /dev/null fallback are accepted.
+prepare_input() {
+    input_path=$1
+    if [ "$input_path" = /dev/null ] && [ -r "$input_path" ]; then
+        return 0
+    fi
+    if [ -L "$input_path" ]; then
+        echo "refusing symlink input; using empty input: $input_path" >&2
+        return 1
+    fi
+    if [ -e "$input_path" ]; then
+        if [ -f "$input_path" ] && [ -r "$input_path" ]; then
+            return 0
+        fi
+        echo "existing input is not a readable regular file; using empty input: $input_path" >&2
+        return 1
+    fi
+    case $input_path in
+        */*) input_parent=${input_path%/*}; [ -n "$input_parent" ] || input_parent=/ ;;
+        *) input_parent=. ;;
+    esac
+    if [ -d "$input_parent" ] || mkdir -p "$input_parent" 2>/dev/null; then
+        # noclobber also protects a path that appears during initialization.
+        if ( set -C; : > "$input_path" ) 2>/dev/null &&
+            [ -f "$input_path" ] && [ -r "$input_path" ] && [ ! -L "$input_path" ]; then
+            return 0
+        fi
+    fi
+    echo "can't initialize $input_path; using empty input" >&2
+    return 1
+}
+
+fetch() {
+    curl -s -f -m 15 -o "$1" "$URL" 2>/dev/null || wget -q -T 15 -O "$1" "$URL"
+}
+
+pick_font() {  # first /usr/java/lib/fonts TTF matching one of the patterns, in order
+    for want in "$@"; do
+        f=$(ls /usr/java/lib/fonts 2>/dev/null | grep -i '\.ttf$' | grep -vi italic | grep -i -e "$want" | head -1)
+        [ -n "$f" ] && { echo "/usr/java/lib/fonts/$f"; return; }
+    done
+}
+
+# Runs render.awk's commands (see the top of render.awk) through FBInk.
+# Every text argument goes after "--" so a leading "-" (like -4°) isn't read as an option.
+draw_fbink() {
+    "$FBINK" -q -b -k
+    while IFS='|' read -r kind a b c d e f text; do
+        case "$kind" in
+        R)  case "$e" in B) bg=BLACK ;; W) bg=WHITE ;; *) bg=$e ;; esac
+            "$FBINK" -q -b -B "$bg" -k "top=$b,left=$a,width=$c,height=$d" ;;
+        # This FBInk build has no image support, so icons go through the Kindle's own eips.
+        I)  eips -g "$DIR/icons/$a.png" -x "$b" -y "$c" >/dev/null ;;
+        T)  font=$FONT; [ "$a" = B ] && font=$FONT_BOLD
+            set -- -q -b -O
+            case "$f" in *c*) set -- "$@" -m ;; esac
+            case "$f" in *i*) set -- "$@" -h ;; esac
+            case "$f" in *g*) set -- "$@" -C "$GREY" ;; esac
+            "$FBINK" "$@" -t "regular=$font,px=$b,top=$e,left=$c,right=$d" -- "$text" ;;
+        esac
+    done
+    # Full flashing refresh, and wait (-w) until the panel has finished it: suspending
+    # mid-update would leave a half-drawn screen until the next refresh.
+    "$FBINK" -q -f -s -w
+}
+
+draw_eips() {  # fallback when FBInk can't run: plain text
+    eips -c
+    eips 1 2 "FBInk failed to start" >/dev/null
+    eips 1 4 "$(sed -n 5p "$DIR/weather.csv" 2>/dev/null | cut -d, -f1,2)" >/dev/null
+    eips 1 23 "Tap the top-left corner for the Kindle Home" >/dev/null
+}
+
+# Reads raw touch events (16 bytes each on this 32-bit Kindle). Fields after od:
+# sec sec usec usec type code value value. Collects one gesture per finger cycle
+# (ABS_MT_TRACKING_ID down/up, which the goodix-ts sends reliably): a horizontal
+# move of at least SWIPE_MIN px that dominates the vertical one is reported as
+# "swipe sx sy dx dy" (start point and delta), anything else as "tap x y". Both
+# go to $DIR/tap, and the main loop maps them to an action for the current view
+# (it owns the view state, so the watcher never acts on a stale one and never
+# interprets view zones itself). The global Home zone (place name) runs stop.sh
+# here on a tap. The device stays open on fd 3: evdev only queues events for an
+# open reader.
+# Each finger cycle produces exactly one action, so no time-based dedupe is
+# needed: the old 400 ms dedupe swallowed fast consecutive taps (and compared
+# seconds sloppily at second boundaries). If contact bounce ever shows up on
+# the device, a correct dedupe can be added here.
+watch_touch() {
+    down=0; gotx=0; goty=0; sx=0; sy=0; ex=0; ey=0
+    set -- $HOME_ZONE; hzx=$1; hzy=$2
+    while :; do
+        set -- $(dd bs=16 count=1 2>/dev/null <&3 | od -An -t d2)
+        [ $# -ge 7 ] || { sleep 1; continue; }
+        typ=$5; code=$6; val=$7  # the sec/usec words are not needed per gesture
+        [ "$typ" = 3 ] || continue  # only EV_ABS; SYN_REPORTs need no action here
+        case "$code" in
+        57)  # ABS_MT_TRACKING_ID: finger down (>= 0) or up (-1)
+            if [ "$val" -ge 0 ]; then
+                down=1; gotx=0; goty=0
+            elif [ "$down" = 1 ]; then
+                down=0
+                if [ "$gotx" = 1 ] && [ "$goty" = 1 ]; then
+                    dx=$((ex - sx)); dy=$((ey - sy))
+                    adx=${dx#-}; ady=${dy#-}
+                    if [ "$adx" -ge "$SWIPE_MIN" ] && [ "$adx" -gt "$ady" ]; then
+                        echo "swipe $sx $sy $dx $dy" > "$DIR/tap"
+                        continue
+                    fi
+                    if [ "$ex" -lt "$hzx" ] && [ "$ey" -lt "$hzy" ]; then
+                        echo "$(date) home tapped (x=$ex y=$ey)"
+                        sh "$DIR/stop.sh"
+                        exit 0
+                    fi
+                    echo "tap $ex $ey" > "$DIR/tap"
+                fi
+            fi
+            ;;
+        53|0)  # ABS_MT_POSITION_X / ABS_X
+            if [ "$down" = 1 ]; then
+                ex=$val
+                [ "$gotx" = 0 ] && { sx=$val; gotx=1; }
+            fi ;;
+        54|1)  # ABS_MT_POSITION_Y / ABS_Y
+            if [ "$down" = 1 ]; then
+                ey=$val
+                [ "$goty" = 0 ] && { sy=$val; goty=1; }
+            fi ;;
+        esac
+    done
+}
+
+echo $$ > "$DIR/pid"
+echo "$(date) starting"
+[ -n "$FONT" ] || FONT=$(pick_font 'ember.*regular' 'helvetica.*55' 'helvetica.*roman' 'futura.*book' 'futura.*medium' 'caecilia.*55' 'caecilia.*roman' '.')
+[ -n "$FONT_BOLD" ] || FONT_BOLD=$(pick_font 'ember.*bold' 'helvetica.*75' 'helvetica.*bold' 'futura.*bold' 'caecilia.*75' 'caecilia.*bold')
+[ -n "$FONT_BOLD" ] || FONT_BOLD=$FONT
+echo "fonts: $FONT / $FONT_BOLD"
+if "$FBINK" -e > /dev/null 2>&1 && [ -n "$FONT" ]; then draw=draw_fbink; else draw=draw_eips; echo "fbink or fonts unavailable, using eips"; fi
+
+# Let KUAL close cleanly before the UI is paused.
+sleep 5
+# Only pause the Kindle UI when the Home button can work; otherwise there'd be no way back.
+# (A failed "exec 3<" would end this shell, so check the device first.)
+if [ -c "$TOUCH" ] && [ -r "$TOUCH" ] && exec 3< "$TOUCH"; then
+    killall -STOP cvm 2>/dev/null
+    watch_touch &
+    echo $! > "$DIR/touch.pid"
+else
+    echo "$(date) can't open $TOUCH: Kindle UI left running, no Home button"
+fi
+
+wifi() { lipc-set-prop com.lab126.cmd wirelessEnable "$1" 2>/dev/null; }
+
+# Wi-Fi on, fetch as soon as it works (or give up after WIFI_WAIT), Wi-Fi off.
+refresh() {
+    wifi 1
+    t0=$(date +%s); stale=1
+    while :; do
+        if fetch "$DIR/weather.new" && grep -q '^time' "$DIR/weather.new"; then
+            mv "$DIR/weather.new" "$DIR/weather.csv"
+            stale=0; good_utc=$(date -u +%H%M)
+            break
+        fi
+        [ $(($(date +%s) - t0)) -ge "$WIFI_WAIT" ] && { echo "$(date) fetch failed for $WIFI_WAIT s"; break; }
+        sleep 5
+    done
+    wifi 0
+    [ -f "$DIR/weather.csv" ] || : > "$DIR/weather.csv"
+    batt=$(lipc-get-prop com.lab126.powerd battLevel 2>/dev/null)
+    echo "$(date) refreshed in $(($(date +%s) - t0)) s, battery $batt%"
+}
+
+utc_offset() { o=$(sed -n 2p "$DIR/weather.csv" 2>/dev/null | cut -d, -f4); echo "${o:-0}"; }
+
+# Epoch of the next weather refresh after epoch $1: INTERVAL later, or the end of NIGHT
+# if that falls inside it. Local time = UTC (the Kindle's clock) + the forecast's offset.
+next_refresh() {
+    set -- "$1" $NIGHT
+    awk -v n=$(($1 + INTERVAL)) -v off="$(utc_offset)" -v a="$2" -v b="$3" 'BEGIN {
+        l = n + off; h = int((l % 86400) / 3600)
+        if (a != "" && (a > b ? h >= a || h < b : h >= a && h < b)) {
+            t = l - l % 86400 + b * 3600; if (t <= l) t += 86400; n = t - off
+        }
+        printf "%d\n", n }'
+}
+
+# A WLAN-free wake just after local midnight keeps holidays and countdowns current
+# even when the normal refresh is suppressed by NIGHT.
+next_midnight() {
+    awk -v n="$1" -v off="$(utc_offset)" 'BEGIN {
+        l = n + off; t = l - l % 86400 + 86400
+        printf "%d\n", t - off + 5 }'
+}
+
+# Suspends until epoch $1 (RTC alarm) or the power button, whichever comes first.
+# After 3 suspends in a row that fail or return at once, stays awake for good (SLEEP=0).
+suspend_until() {
+    left=$(($1 - $(date +%s)))
+    [ "$left" -gt 10 ] || { sleep 1; return; }  # too close to bother: don't spin the loop
+    for a in "$RTC"/rtc*/wakealarm; do echo 0 > "$a" && echo "+$left" > "$a"; done
+    sync
+    t0=$(date +%s)
+    if echo mem > "$POWER_STATE" && [ $(($(date +%s) - t0)) -ge 3 ]; then
+        fails=0
+        now=$(date +%s)
+        echo "$(date) slept $((now - t0)) of $left s, powerd $(lipc-get-prop com.lab126.powerd state 2>/dev/null)"
+        # Woken well before the alarm: the power button. Give the user IDLE seconds.
+        [ "$now" -lt $(($1 - 10)) ] && touched=$now
+    else
+        fails=$((fails + 1))
+        echo "$(date) suspend failed ($fails)"
+        [ "$fails" -ge 3 ] && { SLEEP=0; echo "$(date) can't suspend: staying awake between refreshes"; }
+    fi
+}
+
+# One loop does all the drawing, so the touch watcher never draws over it.
+# Awake, it checks for taps every second; once idle on home it sleeps until the
+# next refresh. The watcher only reports raw tap positions; this loop maps them
+# to actions for the current view.
+view=home; cd=0; mw=0; touched=$(date +%s); due=0; midnight=0; stale=0; good_utc=""; fails=0
+# Optional inputs get a deliberate empty fallback instead of an unchecked error.
+if ! prepare_input "$DATES_FILE"; then DATES_FILE=/dev/null; fi
+if ! prepare_input "$MUELL_FILE"; then MUELL_FILE=/dev/null; fi
+rm -f "$DIR/tap" "$DIR/screen.key"  # no screen.key: the first draw always happens
+# Keep powerd from blanking the screen or suspending on its own timer while we are awake.
+lipc-set-prop com.lab126.powerd preventScreenSaver 1
+while :; do
+    now=$(date +%s); redraw=""
+    if [ "$now" -ge "$midnight" ]; then
+        midnight=$(next_midnight "$now")
+        redraw=1  # every view shows date-dependent content (date tile, rows, card)
+    fi
+    if mv -f "$DIR/tap" "$DIR/tap.read" 2>/dev/null; then
+        touched=$now
+        read action a b c d < "$DIR/tap.read"
+        newview=$view
+        case "$action" in
+        tap)
+            tx=$a; ty=$b
+            case "$tx" in *[!0-9]*|"") tx= ;; esac  # ignore malformed reports
+            case "$ty" in *[!0-9]*|"") ty= ;; esac
+            if [ -n "$tx" ] && [ -n "$ty" ]; then
+                if [ "$view" = home ]; then
+                    set -- $WEATHER_TILE  # x y w h, matches render.awk's tile geometry
+                    if [ "$tx" -ge "$1" ] && [ "$ty" -ge "$2" ] && [ "$tx" -lt $(($1 + $3)) ] && [ "$ty" -lt $(($2 + $4)) ]; then
+                        newview=today
+                    else
+                        set -- $COUNTDOWN_TILE  # x y w h, matches render.awk's countdown tile
+                        if [ "$tx" -ge "$1" ] && [ "$ty" -ge "$2" ] && [ "$tx" -lt $(($1 + $3)) ] && [ "$ty" -lt $(($2 + $4)) ]; then
+                            # left half: previous countdown, right half: next;
+                            # render.awk wraps the index modulo the countdown count
+                            if [ "$tx" -lt $(($1 + $3 / 2)) ]; then cd=$((cd - 1)); else cd=$((cd + 1)); fi
+                            redraw=1
+                            echo "$(date) countdown index -> $cd"
+                        else
+                            set -- $WASTE_TILE  # x y w h, matches render.awk's waste tile
+                            if [ "$tx" -ge "$1" ] && [ "$ty" -ge "$2" ] && [ "$tx" -lt $(($1 + $3)) ] && [ "$ty" -lt $(($2 + $4)) ]; then
+                                newview=muell; mw=0  # month pages start at the current month
+                            fi
+                        fi
+                    fi
+                elif [ "$view" = muell ]; then
+                    if [ "$ty" -ge "$NAV_TOP" ] && [ "$ty" -lt "$NAV_BOTTOM" ]; then
+                        # nav band: only the back link is active on this view
+                        [ "$tx" -lt "$NAV_BACK_X" ] && newview=home
+                    elif [ "$ty" -ge "$NAV_BOTTOM" ]; then
+                        # body: left half = previous month, right half = next;
+                        # render.awk wraps the offset modulo the month count
+                        if [ "$tx" -lt 536 ]; then mw=$((mw - 1)); else mw=$((mw + 1)); fi
+                        redraw=1
+                        echo "$(date) waste month offset -> $mw"
+                    fi
+                elif [ "$ty" -ge "$NAV_TOP" ] && [ "$ty" -lt "$NAV_BOTTOM" ]; then
+                    if [ "$tx" -lt "$NAV_BACK_X" ]; then newview=home
+                    elif [ "$tx" -lt "$NAV_MID_X" ]; then newview=today
+                    else newview=10d; fi
+                fi
+                echo "$(date) tap (x=$tx y=$ty) on $view -> $newview"
+            fi
+            ;;
+        swipe)
+            # Horizontal swipe starting inside the countdown tile: left = next
+            # countdown, right = previous (the content follows the finger).
+            # On the "muell" view a horizontal swipe in the body pages the
+            # months with the same direction convention. Other zones and
+            # vertical swipes are ignored for now.
+            sx=$a; sy=$b; sdx=$c; sdy=$d
+            case "$sx$sy$sdx$sdy" in *[!0-9-]*|"") sx= ;; esac  # ignore malformed reports
+            if [ -n "$sx" ] && [ "$view" = home ]; then
+                set -- $COUNTDOWN_TILE
+                if [ "$sx" -ge "$1" ] && [ "$sy" -ge "$2" ] && [ "$sx" -lt $(($1 + $3)) ] && [ "$sy" -lt $(($2 + $4)) ]; then
+                    adx=${sdx#-}; ady=${sdy#-}
+                    if [ "$adx" -ge "$SWIPE_MIN" ] && [ "$adx" -gt "$ady" ]; then
+                        if [ "$sdx" -lt 0 ]; then cd=$((cd + 1)); else cd=$((cd - 1)); fi
+                        redraw=1
+                        echo "$(date) swipe (dx=$sdx dy=$sdy) on countdown -> cd $cd"
+                    fi
+                fi
+            elif [ -n "$sx" ] && [ "$view" = muell ] && [ "$sy" -ge "$NAV_BOTTOM" ]; then
+                adx=${sdx#-}; ady=${sdy#-}
+                if [ "$adx" -ge "$SWIPE_MIN" ] && [ "$adx" -gt "$ady" ]; then
+                    if [ "$sdx" -lt 0 ]; then mw=$((mw + 1)); else mw=$((mw - 1)); fi
+                    redraw=1
+                    echo "$(date) swipe (dx=$sdx dy=$sdy) on waste view -> mw $mw"
+                fi
+            fi
+            ;;
+        esac
+        if [ "$newview" != "$view" ]; then view=$newview; redraw=1; fi
+    fi
+    if [ "$view" != home ] && [ $((now - touched)) -ge "$IDLE" ]; then view=home; redraw=1; fi
+    if [ "$now" -ge "$due" ]; then
+        refresh
+        due=$(next_refresh "$(date +%s)")
+        midnight=$(next_midnight "$(date +%s)")
+        echo "$(date) next refresh in $(((due - $(date +%s)) / 60)) min"
+        redraw=1
+    fi
+    if [ -n "$redraw" ]; then
+        t0=$(date +%s)
+        awk -v place="$PLACE" -v stale="$stale" -v utc="$good_utc" -v view="$view" -v cd="$cd" -v mw="$mw" -v batt="$batt" \
+            -v epoch="$(date +%s)" -v dates_file="$DATES_FILE" -v muell_file="$MUELL_FILE" \
+            -f "$DIR/render.awk" "$DIR/weather.csv" "$DATES_FILE" "$MUELL_FILE" > "$DIR/screen.new"
+        # A full e-ink redraw costs battery: skip it when the screen would come out the
+        # same (the "Aktualisiert" time alone doesn't count; the view always does).
+        key="$view
+$(grep -v '|Aktualisiert ' "$DIR/screen.new")"
+        if [ -f "$DIR/screen.key" ] && [ "$key" = "$(cat "$DIR/screen.key")" ]; then
+            echo "$(date) $view unchanged, not redrawn"
+        else
+            $draw < "$DIR/screen.new"
+            printf '%s\n' "$key" > "$DIR/screen.key"
+            echo "$(date) drew $view in $(($(date +%s) - t0)) s"
+        fi
+    fi
+    if [ "$SLEEP" = 1 ] && [ "$view" = home ] && [ $(($(date +%s) - touched)) -ge "$IDLE" ]; then
+        wake=$due
+        [ "$midnight" -lt "$wake" ] && wake=$midnight
+        suspend_until "$wake"
+    else
+        sleep 1
+    fi
+done

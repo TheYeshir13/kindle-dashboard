@@ -1,0 +1,6 @@
+# Synthetic examples for optional local date entries.
+# Copy to local/dates.txt or set DATES_FILE in config.local.sh.
+# One-time event: YYYY-MM-DD,Text
+# Annual event: MM-DD,Text
+# Example: 2027-10-02,Beispieltermin
+# Example: 12-24,Beispiel Feiertag
