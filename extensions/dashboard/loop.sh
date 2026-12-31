@@ -272,7 +272,7 @@ next_midnight() {
 suspend_until() {
     left=$(($1 - $(date +%s)))
     [ "$left" -gt 10 ] || { sleep 1; return; }  # too close to bother: don't spin the loop
-    for a in "$RTC"/rtc*/wakealarm; do echo 0 > "$a" && echo "+$left" > "$a"; done
+    for a in "$RTC"/rtc*/wakealarm; do [ -e "$a" ] || continue; echo 0 > "$a" && echo "+$left" > "$a"; done
     sync
     t0=$(date +%s)
     if echo mem > "$POWER_STATE" && [ $(($(date +%s) - t0)) -ge 3 ]; then
