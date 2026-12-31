@@ -1,9 +1,24 @@
 #!/bin/sh
 # Host-only tests for the RUNME.sh normal start and optional OEPNV probe.
 # All network and power commands are explicit stubs; no device or external service is used.
+TMP=
+cleanup_test() {
+    cleanup_rc=$?
+    trap - 0
+    if [ -n "$TMP" ]; then
+        if [ "$cleanup_rc" -eq 0 ]; then
+            rm -rf "$TMP" || cleanup_rc=$?
+        else
+            printf 'Test aborted; leaving %s for manual cleanup\n' "$TMP" >&2
+        fi
+    fi
+    exit "$cleanup_rc"
+}
+trap cleanup_test 0
+trap 'exit 1' 1 2 3 15
+
 cd "$(dirname "$0")/.." || exit 1
 TMP=$(mktemp -d) || exit 1
-trap 'rm -rf "$TMP"' 0 1 2 3 15
 mkdir -p "$TMP/bin" "$TMP/extensions/dashboard" "$TMP/proc" "$TMP/rtc" || exit 1
 cat > "$TMP/extensions/dashboard/config.local.sh" <<'EOF'
 OEPNV_STOP_ID="de-DELFI_de:example:123"

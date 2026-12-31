@@ -1,112 +1,108 @@
 # Kindle-Dashboard unter Windows bereitstellen (`tools/win`)
 
-`kindle-install.ps1` ist ein generischer Deploy-Watcher für Windows
-(PowerShell 5.1 oder neuer). Er wartet auf ein Laufwerk mit der Markierungsdatei
-`extensions/dashboard/loop.sh` und kopiert dann Dateien aus diesem Repository
-auf das Laufwerk. Private Config, Termine und Kalender bleiben außerhalb dieses
-Repositorys und werden nur über ausdrückliche Overlays übergeben.
+`kindle-overlay-install.ps1` ist der aktive Deploy-Watcher für Windows
+(PowerShell 5.1 oder neuer). Er kombiniert öffentlichen Code mit einem
+separaten privaten Config-Root. Die frühere einfache `kindle-install.ps1`
+wurde in diese Implementierung konsolidiert und ist nicht mehr vorhanden.
 
 ## Voraussetzungen
 
 - Windows mit PowerShell 5.1+.
-- Dieses Repository lokal ausgecheckt (Standard: `C:\kindle-dashboard-work\kindle-dashboard`,
-  änderbar über `-Work` bzw. `-Repo`).
-- Auf dem Gerät muss **FBInk extern installiert** sein. FBInk ist nicht Teil
-  dieses Repositorys und wird vom Skript nicht mitinstalliert.
-- Das Ziellaufwerk muss den Marker `extensions/dashboard/loop.sh` bereits
-  enthalten, beispielsweise aus einer früheren Installation oder einer
-  einmaligen manuellen Erstkopie.
+- Öffentliches Code-Repo und privates Config-Repo lokal ausgecheckt.
+- Auf dem Gerät muss **FBInk extern installiert** sein; das Skript installiert
+  keine Binärdateien von Drittanbietern.
+- Das Ziellaufwerk braucht einen Marker. Standard ist
+  `extensions/dashboard/menu.json`; mit `-MarkerRelative
+  extensions/dashboard/loop.sh` wird der öffentliche Marker verwendet.
 
-## Ablauf: erst Watcher, dann USB
+**Erst Dashboard beenden und Watcher starten, dann USB anschließen.** Nach
+`Deploy complete` sicher auswerfen und mit `;log runme` starten.
 
-1. **Dashboard auf dem Gerät beenden**, bevor das USB-Kabel angeschlossen wird.
-2. Watcher starten, zum Beispiel:
-   ```powershell
-   powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-install.ps1
-   ```
-3. **Erst danach** das Gerät per USB anschließen. Mehrere passende Laufwerke
-   oder Fehler bei der Laufwerksprüfung führen vor dem ersten Kopiervorgang
-   zum Abbruch (fail closed).
-4. Nach `Deploy complete` das Laufwerk über **„Hardware sicher entfernen“**
-   auswerfen. Das Skript wirft nicht automatisch aus.
-5. Start auf dem Gerät durch Eingabe von `;log runme` in der Kindle-Suche.
-
-## Parameter
-
-| Parameter | Standard | Bedeutung |
-| --- | --- | --- |
-| `-Minutes` | `30` | Maximale Wartezeit in Minuten; `0` = einmalig prüfen. |
-| `-Work` | `C:\kindle-dashboard-work` | Basisverzeichnis; daraus ergibt sich `<Work>\kindle-dashboard`. |
-| `-Repo` | `''` | Expliziter Pfad zum öffentlichen Code-Repo. |
-| `-Config` | `''` | Einzelne Config-Datei, die als `extensions/dashboard/config.local.sh` kopiert wird. |
-| `-ConfigRepo` | `''` | Privates Config-Repo. Die Config kommt aus `<ConfigRepo>\extensions\dashboard\config.local.sh`; `-Dates` und `-Muell` lesen ihre Quellen ebenfalls von dort. |
-| `-Dates` | aus | Opt-in: `extensions/dashboard/dates.txt` nach `extensions/dashboard/local/dates.txt` kopieren. |
-| `-Muell` | aus | Opt-in: `extensions/dashboard/muell.ics` nach `extensions/dashboard/local/muell.ics` kopieren. |
-| `-OepnvProbe` | aus | Statt des Normal-Deploys nur `RUNME.sh`, `probe-oepnv.sh` und den One-shot-Marker `OEPNV-PROBE` kopieren. Config-Overlays bleiben möglich. |
-
-Beispiele:
+## Standard-Deploy
 
 ```powershell
-# Öffentlichen Code ohne private Overlays deployen
-powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-install.ps1 -Minutes 60
-
-# Code plus Config aus einem separaten privaten Config-Repo;
-# Termine und Kalender bleiben zusätzliche ausdrückliche Opt-ins
-powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-install.ps1 -Minutes 0 `
-    -Repo C:\kindle-dashboard-work\kindle-dashboard `
-    -ConfigRepo C:\kindle-config -Dates -Muell
-
-# Nur den einmaligen ÖPNV-Connectivity-Probe vorbereiten
-powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-install.ps1 -Minutes 0 `
-    -Repo C:\kindle-dashboard-work\kindle-dashboard `
-    -ConfigRepo C:\kindle-config -OepnvProbe
+powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-overlay-install.ps1 `
+    -PublicRepo C:\kindle-dashboard-work\kindle-dashboard `
+    -Repo C:\kindle-config -Config -Dates `
+    -MarkerRelative extensions/dashboard/loop.sh
 ```
 
-`-Config` hat Vorrang vor der Config aus `-ConfigRepo`. Wer `DATES_FILE` oder
-`MUELL_FILE` auf eigene Pfade setzt, muss diese Overlays manuell an die
-abweichenden Ziele kopieren; der Watcher kennt nur die Standardpfade unter
-`extensions/dashboard/local/`.
+`-PublicRepo`, `-Repo` und `-Config` sind im Standard-Modus Pflicht. `-Dates`
+ist ein separates Opt-in.
 
-## Was kopiert wird
+Öffentliche Quellen:
 
-Normal-Deploy (Positivliste):
+- `extensions/dashboard/loop.sh`, `render.awk`, `stop.sh`, `probe-oepnv.sh`
+- `tools/RUNME.sh` → `RUNME.sh`
+- `extensions/dashboard/icons/*.png`
 
-- `extensions/dashboard/loop.sh`, `render.awk`, `stop.sh`, `probe-oepnv.sh`,
-  `config.example.sh`, `dates.example.txt`, `muell.example.ics`
-- `tools/RUNME.sh` → `RUNME.sh` im Wurzelverzeichnis des Laufwerks
-- `extensions/dashboard/icons/*.png` (binär, unverändert)
+Private Quellen und Ziele:
 
-Probe-Deploy (`-OepnvProbe`):
+- `config.local.sh` → `extensions/dashboard/config.local.sh` (Pflicht, Backup)
+- `muell.ics` → `extensions/dashboard/muell.ics`
+- `dates.txt` → `extensions/dashboard/dates.txt` (nur mit `-Dates`, Backup)
+
+Die private Config muss zu diesen Legacy-Zielen passen:
+
+```sh
+DATES_FILE="$DIR/dates.txt"
+MUELL_FILE="$DIR/muell.ics"
+```
+
+Öffentliche Standardinstallationen ohne dieses Overlay verwenden weiterhin die
+in `config.example.sh` dokumentierten `local/`-Pfade.
+
+## Isolierter ÖPNV-Probe
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-overlay-install.ps1 `
+    -PublicRepo C:\kindle-dashboard-work\kindle-dashboard -OepnvProbe `
+    -MarkerRelative extensions/dashboard/loop.sh
+```
+
+Im Probe-Modus wird **nur `-PublicRepo` gelesen**. `-Repo` wird nicht aufgelöst.
+Kopiert werden exakt drei öffentliche Dateien:
 
 - `tools/RUNME.sh` → `RUNME.sh`
 - `extensions/dashboard/probe-oepnv.sh`
-- `tools/OEPNV-PROBE` → `OEPNV-PROBE` im Wurzelverzeichnis
+- `tools/OEPNV-PROBE` → `OEPNV-PROBE`
 
-Textdateien werden nach **LF** konvertiert und **ohne BOM** geschrieben; PNGs
-werden binär kopiert. Jede Datei wird zunächst als `<datei>.install-tmp` neben
-der Zieldatei geschrieben, per SHA-256 verifiziert und anschließend aufgeräumt.
-Overlay-Ziele erhalten vor dem Überschreiben eine Sicherungskopie `<datei>.bak`;
-identische Dateien werden übersprungen.
+Private Config, Termine, Kalender und Icons bleiben unangetastet. Eine auf dem
+Gerät vorhandene Config wird weiterverwendet. Ohne `OEPNV_STOP_ID` endet der
+Probe mit `result=config_missing`, bevor WLAN geändert wird. Das Ergebnis steht
+anschließend in `PROBE-OEPNV.txt` im Kindle-Wurzelverzeichnis.
 
-Nach dem Probe-Deploy sicher auswerfen und `;log runme` ausführen. `RUNME.sh`
-entfernt den Marker vor dem Probe-Lauf. Das Ergebnis steht anschließend in
-`PROBE-OEPNV.txt` im Kindle-Wurzelverzeichnis. Ohne konfigurierte
-`OEPNV_STOP_ID` endet der Probe mit `result=config_missing`, bevor WLAN
-geändert wird.
+## Sicherheit und Fehlerverhalten
 
-## Was nicht enthalten ist
+- Textdateien werden zu LF ohne BOM normalisiert; PNGs bleiben binär identisch.
+- Identische normalisierte Zieldateien werden übersprungen.
+- Backups heißen `<ziel>.bak-<SHA256>` und werden vor und nach dem Schreiben
+  verifiziert. Klassische `.bak`-Dateien bleiben unangetastet.
+- Backup- und Rollback-Fehler sind fatal und werden nicht wiederholt.
+- Offene Kopien werden bis zum `-Minutes`-Timeout erneut versucht;
+  `-Minutes 0` prüft genau einmal.
+- Scanfehler und mehrere passende Laufwerke brechen vor dem ersten Kopieren ab.
 
-`config.local.sh`, echte `dates.txt`, echte `muell.ics`, `weather.csv`, Logs,
-Haltestellen-IDs und FBInk sind nicht Teil des öffentlichen Codes. Sie werden
-niemals allein durch einen normalen Deploy aus diesem Repository kopiert.
+## Host-Tests
+
+```powershell
+pwsh -NoProfile -File tools\win\test-kindle-overlay-install.ps1
+pwsh -NoProfile -File tools\win\test-kindle-overlay-entrypoint.ps1
+```
+
+Unter Windows PowerShell 5.1 `powershell.exe` statt `pwsh` verwenden. Die Tests
+nutzen ausschließlich synthetische temporäre Roots und Laufwerke. Aktueller
+Nachweis: **199 Installer-Assertions und 97 Entry-Point-Assertions** unter
+PowerShell 7.7.1. Physische `DriveInfo`-Enumeration, FAT/USB und Gerätetiming
+bleiben separate Gerätevalidierung; durch diese Tests wird nichts deployt.
 
 ## Exit-Codes
 
 | Code | Bedeutung |
 | --- | --- |
-| `0` | Alle Dateien kopiert und verifiziert (identische Overlays übersprungen). |
-| `1` | Parameter-/Nutzungsfehler oder unerwarteter Fehler. |
-| `2` | Quelldatei(en) fehlen – es wurde nichts deployiert. |
-| `3` | Kein Laufwerk mit Marker innerhalb von `-Minutes` gefunden. |
-| `4` | Kopier-/Verify-Fehler oder ausstehende Dateien nach Deploy-Beginn. |
-| `5` | Laufwerk-Scanfehler oder mehrere passende Laufwerke – Abbruch vor dem ersten Kopiervorgang. |
+| `0` | Kopiert und verifiziert; identische Dateien übersprungen. |
+| `1` | Parameterfehler oder unerwarteter Fehler. |
+| `2` | Root, Config oder Quelldatei fehlt – nichts deployt. |
+| `3` | Kein passendes Laufwerk innerhalb von `-Minutes`. |
+| `4` | Kopier-/Verify-Fehler, Rollback-Fehler oder ausstehende Dateien. |
+| `5` | Scanfehler oder mehrere passende Laufwerke – Abbruch vor dem Kopieren. |

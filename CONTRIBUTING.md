@@ -18,6 +18,13 @@ sh preview-fixtures.sh
 sh preview-views.sh
 ```
 
+Bei Änderungen am Overlay-Deploy zusätzlich:
+
+```powershell
+pwsh -NoProfile -File tools/win/test-kindle-overlay-install.ps1
+pwsh -NoProfile -File tools/win/test-kindle-overlay-entrypoint.ps1
+```
+
 `check-busybox.sh` beendet sich mit Exit 2, wenn kein BusyBox vorhanden ist.
 Für Screenshot-Previews zusätzlich `EDGE=/pfad/zu/msedge.exe sh preview-shots.sh`
 verwenden und die 1072x1448-PNGs sichtprüfen.

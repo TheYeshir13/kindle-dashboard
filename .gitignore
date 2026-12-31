@@ -32,6 +32,7 @@ OEPNV-PROBE.lock
 PROBE-OEPNV.txt
 /OEPNV-PROBE
 *.install-tmp
+*.rollback-tmp
 *.deploy-tmp
 
 # Generated host-side previews and fixtures

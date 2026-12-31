@@ -85,8 +85,9 @@ ist in `tools/win/README.md` beschrieben.
    ;log runme
    ```
 
-Unter Windows kann stattdessen der Watcher in `tools/win/` verwendet werden;
-Details und optionale Config-/Termin-/Kalender-Overlays stehen in
+Unter Windows kann stattdessen `tools/win/kindle-overlay-install.ps1` verwendet
+werden. Er kombiniert `-PublicRepo` mit einem privaten `-Repo`; Details zu
+Pflicht-Config, Legacy-Pfaden, Backups und Probe-Modus stehen in
 `tools/win/README.md`. **Erst Watcher starten, dann USB anschließen.**
 
 Bei einem absichtlich retained `OEPNV-PROBE.lock` zuerst sicherstellen, dass
@@ -104,6 +105,13 @@ sh tools/test_runme.sh
 sh preview-fixtures.sh
 sh preview-views.sh
 EDGE=/pfad/zu/msedge.exe sh preview-shots.sh
+```
+
+Für Deploy-Änderungen zusätzlich:
+
+```powershell
+pwsh -NoProfile -File tools/win/test-kindle-overlay-install.ps1
+pwsh -NoProfile -File tools/win/test-kindle-overlay-entrypoint.ps1
 ```
 
 Alle Test- und Preview-Daten sind synthetisch. `preview-fixtures.sh` schreibt
