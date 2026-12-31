@@ -19,6 +19,20 @@ OPEN_METEO_URL="http://api.open-meteo.com/v1/forecast?latitude=$LAT&longitude=$L
 # Optional one-shot OEPNV connectivity probe; real IDs stay in private config:
 # OEPNV_STOP_ID="de-DELFI_de:example:123"
 # OEPNV_USER_AGENT="kindle-dashboard/0.1 (+https://github.com/TheYeshir13/kindle-dashboard)"
+# Optional ÖPNV departures card (home tile + "oepnv" view + third nav tab).
+# Real stop IDs stay in private config; either may stay empty (at least one
+# enables the card). Fetched every refresh inside the Wi-Fi window (2 requests,
+# n=5 each), never at NIGHT. https by default — the Kindle's old TLS stack is
+# the known risk; verify with the OEPNV-PROBE on the device before productive
+# use. Override OEPNV_BASE_URL for a different endpoint.
+# OEPNV_STOP_ID_TRAM="de-DELFI_de:example:tram"
+# OEPNV_STOP_ID_BUS="de-DELFI_de:example:bus"
+# OEPNV_LABEL_TRAM="Beispielhaltestelle · Tram"
+# OEPNV_LABEL_BUS="Beispielhaltestelle · Bus"
+# OEPNV_USER_AGENT="kindle-dashboard/0.2 (+https://github.com/TheYeshir13/kindle-dashboard)"
+# Runtime file (gitignored): oepnv.txt (+ .new/.json temps) — override with
+# OEPNV_FILE if needed. Third-row slot priority on home: ÖPNV > Luft > NAS
+# (max two tiles drawn; see README).
 # Optional air-quality tile on home (third row left, no tap zone): set to 1 to
 # fetch the Open-Meteo air-quality API once per UTC day inside the Wi-Fi
 # refresh window (plain http, CSV) and show EAQI, PM2,5 and today's pollen

@@ -499,23 +499,23 @@ nas_render() {
         -f render.awk "$DATE_DIR/weather.csv" "$1"
 }
 nashome=$(nas_render "$DATE_DIR/nas.txt")
-expect "$nashome" "R|546|980|490|380|B"          # NAS tile frame
-expect "$nashome" "R|550|984|482|372|W"
-expect "$nashome" "T|B|44|566|56|994||NAS"
-expect "$nashome" "R|562|1048|458|3|B"
-expect "$nashome" "T|B|100|566|56|1060|c|ok"     # big state word
-expect "$nashome" "T|R|28|566|56|1186|cg|temp=41"   # detail lines
-expect "$nashome" "T|R|28|566|56|1236|cg|uptime=14d"
-expect "$nashome" "T|R|26|566|56|1310|cg|Stand 20:52"  # 19:52 UTC + 3600 s
-absent "$nashome" "R|36|980|490|380|B"           # no air tile without air_on
+expect "$nashome" "R|36|980|490|380|B"           # NAS tile frame (only optional tile -> left slot)
+expect "$nashome" "R|40|984|482|372|W"
+expect "$nashome" "T|B|44|56|566|994||NAS"
+expect "$nashome" "R|52|1048|458|3|B"
+expect "$nashome" "T|B|100|56|566|1060|c|ok"     # big state word
+expect "$nashome" "T|R|28|56|566|1186|cg|temp=41"   # detail lines
+expect "$nashome" "T|R|28|56|566|1236|cg|uptime=14d"
+expect "$nashome" "T|R|26|56|566|1310|cg|Stand 20:52"  # 19:52 UTC + 3600 s
+absent "$nashome" "Luftqualität"                  # no air tile without air_on
 nasoff=$(nas_render "$DATE_DIR/nas.txt" 1 1)
-expect "$nasoff" "T|B|26|566|56|1310|c|Offline · Stand 20:52"  # last fetch failed
+expect "$nasoff" "T|B|26|56|566|1310|c|Offline · Stand 20:52"  # last fetch failed
 : > "$DATE_DIR/nas_empty.txt"
 nasempty=$(nas_render "$DATE_DIR/nas_empty.txt")
-expect "$nasempty" "R|546|980|490|380|B"
+expect "$nasempty" "R|36|980|490|380|B"
 expect "$nasempty" "Noch keine Daten"
 nasdisabled=$(nas_render "$DATE_DIR/nas.txt" 0)
-absent "$nasdisabled" "R|546|980|490|380|B"
+absent "$nasdisabled" "R|36|980|490|380|B"
 # More than two detail lines: only the first two are drawn.
 printf 'stand,1952\nok\nzeile2\nzeile3\nzeile4\n' > "$DATE_DIR/nas_many.txt"
 nasmany=$(nas_render "$DATE_DIR/nas_many.txt")
@@ -529,12 +529,117 @@ bothhome=$(awk -v place=Beispielstadt -v batt=87 -v view=home -v epoch=179382150
     -f render.awk "$DATE_DIR/weather.csv" "$DATE_DIR/air.csv" "$DATE_DIR/nas.txt")
 expect "$bothhome" "R|36|980|490|380|B"
 expect "$bothhome" "R|546|980|490|380|B"
+
+# ÖPNV departures (sixth input oepnv.txt): raw Transitous JSON per stop behind
+# "stop,MODE,LABEL" markers, "stand,HHMM" first. Synthetic fixture modeled on
+# the live API format (compact single-line JSON, stable field order): stop 1
+# has a realtime on-time departure, a realtime +1, a plan-time one and a
+# place.cancelled one (filtered); stop 2 has a plan-time one, a realtime +3
+# and a tripCancelled one (filtered). epoch 1793821500 = 2026-11-04 20:45
+# local (UTC+1 from the weather meta), so 19:55 UTC -> 20:55 local.
+cat > "$DATE_DIR/oepnv.txt" <<'EOF'
+stand,1952
+stop,TRAM,Beispielhaltestelle · Tram
+{"stopTimes":[{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:1","arrival":"2026-11-04T19:55:00Z","departure":"2026-11-04T19:55:00Z","scheduledArrival":"2026-11-04T19:55:00Z","scheduledDeparture":"2026-11-04T19:55:00Z","cancelled":false},"mode":"TRAM","realTime":true,"headsign":"Stadtmitte über Hauptbahnhof","tripFrom":{"name":"A","cancelled":false},"tripTo":{"name":"B","cancelled":false},"routeShortName":"1","displayName":"1","cancelled":false,"tripCancelled":false},{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:1","departure":"2026-11-04T20:05:00Z","scheduledDeparture":"2026-11-04T20:04:00Z","cancelled":false},"mode":"TRAM","realTime":true,"headsign":"Nordstadt","routeShortName":"1","displayName":"1","cancelled":false,"tripCancelled":false},{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:1","departure":"2026-11-04T20:20:00Z","scheduledDeparture":"2026-11-04T20:20:00Z","cancelled":false},"mode":"TRAM","realTime":false,"headsign":"Hauptbahnhof","routeShortName":"2","displayName":"2","cancelled":false,"tripCancelled":false},{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:1","departure":"2026-11-04T20:30:00Z","scheduledDeparture":"2026-11-04T20:30:00Z","cancelled":true},"mode":"TRAM","realTime":false,"headsign":"Ausgefallen","routeShortName":"2","displayName":"2","cancelled":false,"tripCancelled":false}],"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:1"}}
+stop,BUS,Beispielhaltestelle · Bus
+{"stopTimes":[{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:2","departure":"2026-11-04T20:12:00Z","scheduledDeparture":"2026-11-04T20:12:00Z","cancelled":false},"mode":"BUS","realTime":false,"headsign":"Hauptbahnhof ZOB","routeShortName":"7","displayName":"7","cancelled":false,"tripCancelled":false},{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:2","departure":"2026-11-04T20:44:00Z","scheduledDeparture":"2026-11-04T20:41:00Z","cancelled":false},"mode":"BUS","realTime":true,"headsign":"Südviertel","routeShortName":"7","displayName":"7","cancelled":false,"tripCancelled":false},{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:2","departure":"2026-11-04T21:03:00Z","scheduledDeparture":"2026-11-04T21:03:00Z","cancelled":false},"mode":"BUS","realTime":false,"headsign":"Gestrichen","routeShortName":"9","displayName":"9","cancelled":false,"tripCancelled":true}]}
+EOF
+oepnv_render() {  # $1 = view, $2 = oepnv file, $3 = oepnv_on, $4 = oepnv_stale
+    awk -v place=Beispielstadt -v batt=87 -v view="$1" -v epoch=1793821500 \
+        -v oepnv_file="$2" -v oepnv_on="${3:-1}" -v oepnv_stale="${4:-0}" \
+        -f render.awk "$DATE_DIR/weather.csv" "$2"
+}
+oeview=$(oepnv_render oepnv "$DATE_DIR/oepnv.txt")
+# Nav row with the third tab: zones [300,545] Heute, [545,790] 10 Tage,
+# [790,1036] ÖPNV (active, bold + underline centred at (790+1036)/2-125=788).
+expect "$oeview" "T|R|40|300|527|109|cg|Heute"
+expect "$oeview" "T|R|40|545|282|109|cg|10 Tage"
+expect "$oeview" "T|B|40|790|36|109|c|ÖPNV"
+expect "$oeview" "R|788|163|250|7|B"
+expect "$oeview" "T|B|44|36|700|200||Abfahrten"
+expect "$oeview" "T|R|28|700|36|212|g|Stand 20:52"   # 19:52 UTC + 3600 s
+# Stop 1 section: title, rule, three rows (the place.cancelled one is filtered)
+expect "$oeview" "T|B|36|36|536|262||Beispielhaltestelle · Tram"
+expect "$oeview" "R|36|312|1000|2|B"
+expect "$oeview" "T|B|44|56|900|336||1"               # line bold left
+expect "$oeview" "T|R|34|140|262|344||Stadtmitte über Hauptbahnhof"
+expect "$oeview" "R|826|352|14|14|B"                  # realtime dot
+expect "$oeview" "T|B|44|852|90|336||20:55"           # 19:55 UTC -> 20:55 local, bold
+expect "$oeview" "T|B|44|852|90|426||21:05"           # realtime +1
+expect "$oeview" "T|R|24|990|36|438|g|+1"             # delay = departure - scheduled
+expect "$oeview" "T|R|44|852|90|516|g|21:20"          # plan time: grey, no dot
+absent "$oeview" "R|826|532|14|14|B"                  # no dot on the plan row
+absent "$oeview" "Ausgefallen"                        # place.cancelled filtered
+# Stop 2 section at the fixed second position
+expect "$oeview" "T|B|36|36|536|622||Beispielhaltestelle · Bus"
+expect "$oeview" "R|36|672|1000|2|B"
+expect "$oeview" "T|R|44|852|90|696|g|21:12"          # plan time grey
+expect "$oeview" "T|B|44|852|90|786||21:44"           # realtime +3 bold
+expect "$oeview" "T|R|24|990|36|798|g|+3"
+absent "$oeview" "Gestrichen"                         # tripCancelled filtered
+# Footer: Transitous source line (policy) + fetch-window note
+expect "$oeview" "R|36|1330|1000|2|B"
+expect "$oeview" "T|R|24|36|36|1348|cg|Daten: transitous.org · Quellen und Bedingungen: transitous.org/sources"
+expect "$oeview" "T|R|24|36|36|1384|cg|Abfrage nur im stündlichen WLAN-Fenster · Zeiten in Europe/Berlin"
+# Stale fetch: bold "Offline ·" prefix on the stand stamp
+oestale=$(oepnv_render oepnv "$DATE_DIR/oepnv.txt" 1 1)
+expect "$oestale" "T|B|28|700|36|212||Offline · Stand 20:52"
+# Empty file: empty state, nav row keeps the way back
+: > "$DATE_DIR/oepnv_empty.txt"
+oeempty=$(oepnv_render oepnv "$DATE_DIR/oepnv_empty.txt")
+expect "$oeempty" "T|B|38|36|772|109||‹ Übersicht"
+expect "$oeempty" "Noch keine Daten"
+# Disabled (oepnv_on=0): no third tab, no tile on home
+oeoff=$(oepnv_render oepnv "$DATE_DIR/oepnv.txt" 0)
+absent "$oeoff" "T|B|40|790|36|109|c|ÖPNV"
+expect "$oeoff" "T|R|40|668|36|109|cg|10 Tage"        # two-tab layout unchanged
+oeoffhome=$(oepnv_render home "$DATE_DIR/oepnv.txt" 0)
+absent "$oeoffhome" "R|36|980|490|380|B"
+absent "$oeoffhome" "ÖPNV"
+# Home tile (left slot — ÖPNV has the highest slot priority). Per stop the
+# NEXT departure as a two-line row (line+time+delay, headsign full-width
+# below) so long headsigns cannot run into the time column.
+oetile=$(oepnv_render home "$DATE_DIR/oepnv.txt")
+expect "$oetile" "R|36|980|490|380|B"
+expect "$oetile" "R|40|984|482|372|W"
+expect "$oetile" "T|B|44|56|566|994||ÖPNV"
+expect "$oetile" "T|R|22|286|566|1004|g|Stand 20:52"
+expect "$oetile" "R|52|1048|458|3|B"
+expect "$oetile" "T|R|24|56|566|1064|g|Beispielhaltestelle · Tram"
+expect "$oetile" "T|B|30|56|566|1096||1"
+expect "$oetile" "T|B|30|366|616|1096||20:55"
+expect "$oetile" "T|R|22|56|566|1134|g|Stadtmitte über Hauptbahnhof"
+expect "$oetile" "T|R|24|56|566|1174|g|Beispielhaltestelle · Bus"
+expect "$oetile" "T|B|30|56|566|1206||7"
+expect "$oetile" "T|R|30|366|616|1206|g|21:12"
+expect "$oetile" "T|R|22|56|566|1244|g|Hauptbahnhof ZOB"
+expect "$oetile" "T|R|20|56|566|1314|g|Daten: transitous.org/sources"
+absent "$oetile" "Nordstadt"
+oetileoff=$(oepnv_render home "$DATE_DIR/oepnv.txt" 1 1)
+expect "$oetileoff" "T|B|22|286|566|1004||Offline"
+# Tile delay path: first bus departure realtime +2 (sed variant of the fixture)
+sed -e 's/"departure":"2026-11-04T20:12:00Z","scheduledDeparture":"2026-11-04T20:12:00Z"/"departure":"2026-11-04T20:14:00Z","scheduledDeparture":"2026-11-04T20:12:00Z"/' \
+    -e 's/"mode":"BUS","realTime":false,"headsign":"Hauptbahnhof ZOB"/"mode":"BUS","realTime":true,"headsign":"Hauptbahnhof ZOB"/' \
+    "$DATE_DIR/oepnv.txt" > "$DATE_DIR/oepnv_delay.txt"
+oedelay=$(oepnv_render home "$DATE_DIR/oepnv_delay.txt")
+expect "$oedelay" "T|B|30|366|616|1206||21:14"
+expect "$oedelay" "T|R|20|460|566|1212|g|+2"
+# Slot priority: with all three optional tiles enabled, ÖPNV takes the left
+# slot, Luftqualität the right one, and NAS is NOT drawn on home (max two).
+oeall3=$(awk -v place=Beispielstadt -v batt=87 -v view=home -v epoch=1793821500 \
+    -v oepnv_file="$DATE_DIR/oepnv.txt" -v oepnv_on=1 -v oepnv_stale=0 \
+    -v air_file="$DATE_DIR/air.csv" -v air_on=1 \
+    -v nas_file="$DATE_DIR/nas.txt" -v nas_on=1 -v nas_label=NAS -v nas_stale=0 \
+    -f render.awk "$DATE_DIR/weather.csv" "$DATE_DIR/oepnv.txt" "$DATE_DIR/air.csv" "$DATE_DIR/nas.txt")
+expect "$oeall3" "T|B|44|56|566|994||ÖPNV"             # left slot
+expect "$oeall3" "T|B|44|566|56|994||Luftqualität"     # right slot
+absent "$oeall3" "T|B|44|566|56|994||NAS"              # NAS dropped (max two)
 rm -rf "$DATE_DIR"
 # Box rules: on home only the three pinned tile frames may be boxed, on today only
 # the wide weather tile frame at y=190 (rules h<=8 and small gauge parts like the
 # battery w<=60 are excepted); 10d keeps the original rule — no full-width boxes
 # (w >= 900) taller than a rule, the small range bars (w=143) are by design.
-printf '%s\n' "$home" "$cold" "$offline" "$lowbatt" "$dates" "$cd1" "$cd2" "$easter" "$christmas" "$empty_home" "$empty_with_dates" "$empty_noepoch" "$airhome" "$airempty" "$nashome" "$nasempty" "$bothhome" | awk -F'|' '
+printf '%s\n' "$home" "$cold" "$offline" "$lowbatt" "$dates" "$cd1" "$cd2" "$easter" "$christmas" "$empty_home" "$empty_with_dates" "$empty_noepoch" "$airhome" "$airempty" "$nashome" "$nasempty" "$bothhome" "$oetile" "$oetileoff" "$oeall3" | awk -F'|' '
     $1 == "R" && $5 > 8 && $4 > 60 {
         tile = (($2 == 36 || $2 == 546) && $3 == 110 && $4 == 490 && $5 == 510) || \
                (($2 == 40 || $2 == 550) && $3 == 114 && $4 == 482 && $5 == 502) || \
@@ -586,9 +691,14 @@ pin loop.sh 'NAV_MID_X=668'
 pin render.awk 'TX1 = 36; TX2 = 546; TY = 110; TY2 = 190; TW = 490; TH = 510'
 pin render.awk 'CX = 36; CY = 640; CW = 490; CH = 320'
 pin render.awk 'MX = 546; MY = 640; MW = 490; MH = 320'
-pin render.awk 'AX = 36; AY = 980; AW = 490; AH = 380'
-pin render.awk 'NX = 546; NW = 490'
+pin render.awk 'AY = 980; AW = 490; AH = 380'
+pin render.awk 'if (oepnv_on) { N2 = 545; N3 = 790 } else { N2 = NMX; N3 = 99999 }'
 pin render.awk 'NBX = 300; NMX = 668'
+pin loop.sh 'OEPNV_TILE="36 980 490 380"'
+pin loop.sh 'OEPNV_STOP_ID_TRAM=""'
+pin loop.sh 'OEPNV_STOP_ID_BUS=""'
+pin loop.sh 'NAV_TAB2_X=545; NAV_TAB3_X=790'
+pin loop.sh 'OEPNV_FILE=${OEPNV_FILE:-$DIR/oepnv.txt}'
 
 # Every referenced icon must exist as a PNG, or the device would show nothing.
 missing_icons=$(printf '%s\n' "$home" "$today" "$week" "$muell" "$muell_empty" "$mv0" "$mv1" "$mvm1" "$mvback" "$mv_nw" "$mv_stress" \
@@ -599,7 +709,7 @@ missing_icons=$(printf '%s\n' "$home" "$today" "$week" "$muell" "$muell_empty" "
 
 # Everything must fit on the 1072x1448 screen (the waste tile renders are
 # included since the 36 px font sits close to the tile's bottom edge).
-printf '%s\n' "$home" "$today" "$week" "$dates" "$cd1" "$cd2" "$easter" "$christmas" "$empty_home" "$empty_today" "$empty_noepoch" "$empty_with_dates" "$muell" "$muell_empty" "$muell_old" "$muell_time" "$mv0" "$mv1" "$mvm1" "$mvwrap" "$mvback" "$mv_nw" "$mv_none" "$mv_stress" "$airhome" "$airnp" "$airstale" "$airempty" "$nashome" "$nasoff" "$nasempty" "$nasmany" "$bothhome" | awk -F'|' '
+printf '%s\n' "$home" "$today" "$week" "$dates" "$cd1" "$cd2" "$easter" "$christmas" "$empty_home" "$empty_today" "$empty_noepoch" "$empty_with_dates" "$muell" "$muell_empty" "$muell_old" "$muell_time" "$mv0" "$mv1" "$mvm1" "$mvwrap" "$mvback" "$mv_nw" "$mv_none" "$mv_stress" "$airhome" "$airnp" "$airstale" "$airempty" "$nashome" "$nasoff" "$nasempty" "$nasmany" "$bothhome" "$oeview" "$oestale" "$oeempty" "$oeoff" "$oetile" "$oetileoff" "$oedelay" "$oeall3" | awk -F'|' '
     $1 == "R" { x = $2; y = $3; r = $2 + $4; b = $3 + $5 }
     $1 == "I" { n = split($2, p, "-"); w = h = p[n] + 0; if ($2 ~ /^dots/) { w = 197; h = 25 }
                 x = $3; y = $4; r = $3 + w; b = $4 + h }
@@ -609,6 +719,9 @@ printf '%s\n' "$home" "$today" "$week" "$dates" "$cd1" "$cd2" "$easter" "$christ
 
 # Optional local configuration and input fallback: isolated host test.
 sh ./check-config.sh || fail=1
+
+# ÖPNV fetch assembly (markers, all-or-nothing, stale flag): stubbed host test.
+sh ./check-oepnv.sh || fail=1
 
 # Normal launcher and optional OEPNV probe: stubbed host tests, no network/device.
 sh ../../tools/test_runme.sh || fail=1

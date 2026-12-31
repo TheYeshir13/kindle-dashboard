@@ -25,12 +25,16 @@ pin loop.sh 'AIR_QUALITY=0'
 pin loop.sh 'NAS_URL=""'
 pin loop.sh 'AIR_FILE=${AIR_FILE:-$DIR/air.csv}'
 pin loop.sh 'NAS_FILE=${NAS_FILE:-$DIR/nas.txt}'
+pin loop.sh 'OEPNV_STOP_ID_TRAM=""'
+pin loop.sh 'OEPNV_STOP_ID_BUS=""'
+pin loop.sh 'OEPNV_FILE=${OEPNV_FILE:-$DIR/oepnv.txt}'
 pin config.example.sh 'PLACE="Beispielstadt"'
 pin config.example.sh 'OPEN_METEO_URL='
 pin config.example.sh '# DATES_FILE="$LOCAL_DIR/dates.txt"'
 pin config.example.sh '# MUELL_FILE="$LOCAL_DIR/muell.ics"'
 pin config.example.sh '# AIR_QUALITY=0'
 pin config.example.sh '# NAS_URL="http://192.168.x.y:PORT/health"'
+pin config.example.sh '# OEPNV_STOP_ID_TRAM="de-DELFI_de:example:tram"'
 pin config.example.sh '# OEPNV_STOP_ID="de-DELFI_de:example:123"'
 pin probe-oepnv.sh 'CONFIG=${DASH_CONFIG:-$DIR/config.local.sh}'
 pin probe-oepnv.sh 'STOP_ID=${OEPNV_STOP_ID:-}'
@@ -60,6 +64,8 @@ fi
 cat >> "$TMP/prefix.sh" <<'EOF'
 printf '%s\n' "$PLACE" "$LAT" "$LON" "$TIMEZONE" "$URL" "$DATES_FILE" "$MUELL_FILE"
 printf 'AIR_QUALITY=%s NAS_URL=%s\nAIR_FILE=%s\nNAS_FILE=%s\n' "$AIR_QUALITY" "$NAS_URL" "$AIR_FILE" "$NAS_FILE"
+printf 'OEPNV_ON=%s TRAM=%s BUS=%s TABS=%s,%s FILE=%s\n' \
+    "$oepnv_on" "$OEPNV_STOP_ID_TRAM" "$OEPNV_STOP_ID_BUS" "$NAV_TAB2_X" "$NAV_TAB3_X" "$OEPNV_FILE"
 if [ "${CONFIG_TEST_INPUTS:-0}" = 1 ]; then
     prepare_input "$CONFIG_TEST_ROOT/success/nested/dates.txt"
     input_success_rc=$?
@@ -106,6 +112,8 @@ DATES_FILE="$LOCAL_DIR/dates.txt"
 MUELL_FILE="$LOCAL_DIR/muell.ics"
 AIR_QUALITY=1
 NAS_URL="http://nas.example.lan:8080/health"
+OEPNV_STOP_ID_TRAM="de-DELFI_de:example:tram"
+OEPNV_STOP_ID_BUS="de-DELFI_de:example:bus"
 EOF
 cat > "$TMP/config-absolute.sh" <<EOF
 PLACE="Absolute Test"
@@ -117,6 +125,7 @@ DATES_FILE="$TMP/absolute-dates"
 MUELL_FILE="$TMP/absolute-muell"
 AIR_FILE="$TMP/absolute-air"
 NAS_FILE="$TMP/absolute-nas"
+OEPNV_FILE="$TMP/absolute-oepnv"
 EOF
 
 # Network, touch, lipc, cvm and stop.sh calls all fail closed and are logged.
@@ -172,6 +181,7 @@ expect "$default_config" "$TMP/empty/local/muell.ics"
 expect "$default_config" 'AIR_QUALITY=0 NAS_URL='
 expect "$default_config" "AIR_FILE=$TMP/empty/air.csv"
 expect "$default_config" "NAS_FILE=$TMP/empty/nas.txt"
+expect "$default_config" "OEPNV_ON=0 TRAM= BUS= TABS=668,99999 FILE=$TMP/empty/oepnv.txt"
 
 # Documented relative assignments must see LOCAL_DIR initialized by loop.sh.
 run_prefix "$TMP/relative.out" env -i \
@@ -192,7 +202,8 @@ $TMP/empty/local/dates.txt
 $TMP/empty/local/muell.ics
 AIR_QUALITY=1 NAS_URL=http://nas.example.lan:8080/health
 AIR_FILE=$TMP/empty/air.csv
-NAS_FILE=$TMP/empty/nas.txt"
+NAS_FILE=$TMP/empty/nas.txt
+OEPNV_ON=1 TRAM=de-DELFI_de:example:tram BUS=de-DELFI_de:example:bus TABS=545,790 FILE=$TMP/empty/oepnv.txt"
 [ "$relative_config" = "$expected_relative" ] || {
     echo 'relative config did not override defaults, URL and input paths correctly'
     printf '%s\n' "$relative_config"
@@ -218,7 +229,8 @@ $TMP/absolute-dates
 $TMP/absolute-muell
 AIR_QUALITY=0 NAS_URL=
 AIR_FILE=$TMP/absolute-air
-NAS_FILE=$TMP/absolute-nas"
+NAS_FILE=$TMP/absolute-nas
+OEPNV_ON=0 TRAM= BUS= TABS=668,99999 FILE=$TMP/absolute-oepnv"
 [ "$absolute_config" = "$expected_absolute" ] || {
     echo 'absolute config did not override defaults, URL and input paths correctly'
     printf '%s\n' "$absolute_config"

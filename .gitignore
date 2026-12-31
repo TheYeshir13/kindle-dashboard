@@ -18,6 +18,9 @@ air.new
 air.day
 nas.txt
 nas.new
+oepnv.txt
+oepnv.txt.new
+oepnv.txt.json
 
 # Runtime state and logs
 *.log

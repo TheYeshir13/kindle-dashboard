@@ -210,5 +210,34 @@ same_air "air quality" "$CSV" -v view=home -v epoch=1793821500
 same_air "air quality, no weather" "$CSV.empty" -v view=home -v epoch=1793821500
 same_nas "nas status" "$CSV" -v view=home -v epoch=1793821500
 same_nas "nas offline" "$CSV" -v view=home -v epoch=1793821500 -v nas_stale=1
-rm -f "$CSV" "$CSV.cold" "$CSV.empty" "$DATES" "$DATES_UMLAUT" "$MUELL" "$AIR" "$NAS"
+# ÖPNV departures (sixth input): raw Transitous JSON behind "stop," markers;
+# the parsing (index/substr extraction, ISO->local time via berlin_offset,
+# cancelled filter) must be identical on host and busybox awk — including
+# umlaut headsigns and labels.
+OEPNV=$(mktemp)
+cat > "$OEPNV" <<'EOF'
+stand,1952
+stop,TRAM,Beispielhaltestelle · Tram
+{"stopTimes":[{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:1","departure":"2026-11-04T19:55:00Z","scheduledDeparture":"2026-11-04T19:55:00Z","cancelled":false},"mode":"TRAM","realTime":true,"headsign":"Stadtmitte über Hauptbahnhof","routeShortName":"1","displayName":"1","cancelled":false,"tripCancelled":false},{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:1","departure":"2026-11-04T20:05:00Z","scheduledDeparture":"2026-11-04T20:04:00Z","cancelled":false},"mode":"TRAM","realTime":true,"headsign":"Nordstadt","routeShortName":"1","displayName":"1","cancelled":false,"tripCancelled":false},{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:1","departure":"2026-11-04T20:30:00Z","scheduledDeparture":"2026-11-04T20:30:00Z","cancelled":true},"mode":"TRAM","realTime":false,"headsign":"Ausgefallen","routeShortName":"2","displayName":"2","cancelled":false,"tripCancelled":false}]}
+EOF
+same_oepnv() {
+    label=$1; input=$2; shift 2
+    a=$(awk -v place=Beispielstadt -v batt=87 -v oepnv_file="$OEPNV" -v oepnv_on=1 "$@" \
+        -f render.awk "$input" "$OEPNV")
+    b=$("$BB" awk -v place=Beispielstadt -v batt=87 -v oepnv_file="$OEPNV" -v oepnv_on=1 "$@" \
+        -f render.awk "$input" "$OEPNV")
+    if [ "$a" != "$b" ]; then
+        echo "$label: busybox awk and the host awk disagree:"
+        printf '%s\n' "$a" > "$CSV.host"
+        printf '%s\n' "$b" > "$CSV.busybox"
+        diff "$CSV.host" "$CSV.busybox" | sed 's/^/    /'
+        rm -f "$CSV.host" "$CSV.busybox"
+        fail=1
+    fi
+}
+same_oepnv "oepnv view" "$CSV" -v view=oepnv -v epoch=1793821500
+same_oepnv "oepnv tile" "$CSV" -v view=home -v epoch=1793821500
+same_oepnv "oepnv stale" "$CSV" -v view=oepnv -v epoch=1793821500 -v oepnv_stale=1
+same_oepnv "oepnv no weather" "$CSV.empty" -v view=oepnv -v epoch=1793821500
+rm -f "$CSV" "$CSV.cold" "$CSV.empty" "$DATES" "$DATES_UMLAUT" "$MUELL" "$AIR" "$NAS" "$OEPNV"
 [ $fail = 0 ] && echo ok || exit 1
