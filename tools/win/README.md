@@ -1,110 +1,108 @@
 # Kindle-Dashboard unter Windows bereitstellen (`tools/win`)
 
-`kindle-install.ps1` ist ein generischer Deploy-Watcher für Windows
-(PowerShell 5.1 oder neuer). Er wartet auf ein Laufwerk (z. B. einen per USB
-angeschlossenen Kindle), das die Markierungsdatei `extensions/dashboard/loop.sh`
-enthält, und kopiert dann die öffentlichen Dashboard-Dateien aus diesem
-Repository auf das Laufwerk. `menu.json` wird bewusst **nicht** als Marker
-verwendet, da es nicht zum öffentlichen Export gehört.
+`kindle-overlay-install.ps1` ist der aktive Deploy-Watcher für Windows
+(PowerShell 5.1 oder neuer). Er kombiniert öffentlichen Code mit einem
+separaten privaten Config-Root. Die frühere einfache `kindle-install.ps1`
+wurde in diese Implementierung konsolidiert und ist nicht mehr vorhanden.
 
 ## Voraussetzungen
 
 - Windows mit PowerShell 5.1+.
-- Dieses Repository lokal ausgecheckt (Standard: `C:\kindle-dashboard-work\kindle-dashboard`,
-  änderbar über `-Work` bzw. `-Repo`).
-- Auf dem Gerät muss **FBInk extern installiert** sein. FBInk ist nicht Teil des
-  öffentlichen Exports und wird vom Skript nicht mitinstalliert.
-- Das Ziellaufwerk muss den Marker `extensions/dashboard/loop.sh` bereits
-  enthalten (z. B. aus einer früheren Installation oder einer einmaligen
-  manuellen Erstkopie des öffentlichen Exports).
+- Öffentliches Code-Repo und privates Config-Repo lokal ausgecheckt.
+- Auf dem Gerät muss **FBInk extern installiert** sein; das Skript installiert
+  keine Binärdateien von Drittanbietern.
+- Das Ziellaufwerk braucht einen Marker. Standard ist
+  `extensions/dashboard/menu.json`; mit `-MarkerRelative
+  extensions/dashboard/loop.sh` wird der öffentliche Marker verwendet.
 
-## Ablauf: erst Watcher, dann USB
+**Erst Dashboard beenden und Watcher starten, dann USB anschließen.** Nach
+`Deploy complete` sicher auswerfen und mit `;log runme` starten.
 
-1. **Dashboard auf dem Gerät beenden** (z. B. über `stop.sh` bzw. das Menü),
-   bevor das USB-Kabel angeschlossen wird.
-2. Watcher starten:
-   ```powershell
-   powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-install.ps1
-   ```
-3. **Erst danach** das Gerät per USB anschließen. Der Watcher prüft alle
-   bereiten Laufwerke auf den Marker und deployiert, sobald er gefunden wird.
-   Findet er **mehrere** passende Laufwerke oder meldet der Laufwerk-Scan
-   **Fehler** (Enumeration oder Inspektion eines Datenträgers), bricht er
-   vor dem ersten Kopiervorgang mit Exit-Code 5 ab (fail closed); die
-   Scanfehler werden einzeln protokolliert.
-4. Nach `Deploy complete` das Laufwerk über **„Hardware sicher entfernen“**
-   auswerfen. Das Skript wirft nicht automatisch aus.
-5. Start auf dem Gerät z. B. durch Eingabe von `;log runme` in der Suchleiste
-   (Debug-Kommando der jeweiligen Kindle-Hack-Umgebung). `RUNME.sh` liegt
-   dafür im Wurzelverzeichnis des Laufwerks.
-
-Nach dem Deploy (oder bei Timeout) beendet sich der Watcher mit dem
-entsprechenden Exit-Code; für ein weiteres Gerät einfach erneut starten.
-
-## Parameter
-
-| Parameter | Standard | Bedeutung |
-| --- | --- | --- |
-| `-Minutes` | `30` | Maximale Wartezeit in Minuten auf das Laufwerk; `0` = einmalig prüfen ohne Warten. |
-| `-Work` | `C:\kindle-dashboard-work` | Basisverzeichnis; daraus ergibt sich das Standard-Repo `<Work>\kindle-dashboard`. |
-| `-Repo` | `''` | Expliziter Repo-Pfad (überschreibt den Standard aus `-Work`). |
-| `-Config` | `''` | Optionales Overlay: eine explizit angegebene Datei wird als `extensions/dashboard/config.local.sh` auf das Laufwerk kopiert. |
-| `-Dates` | aus | Opt-in: die lokale, ignorierte `extensions/dashboard/dates.txt` aus dem Repo nach `extensions/dashboard/local/dates.txt` auf das Laufwerk kopieren (Standardpfad von `DATES_FILE`). |
-| `-Muell` | aus | Opt-in: die lokale, ignorierte `extensions/dashboard/muell.ics` aus dem Repo nach `extensions/dashboard/local/muell.ics` auf das Laufwerk kopieren (Standardpfad von `MUELL_FILE`). |
-
-Beispiele:
+## Standard-Deploy
 
 ```powershell
-# Bis zu 60 Minuten auf das Laufwerk warten
-powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-install.ps1 -Minutes 60
-
-# Einmalig prüfen und private Overlays explizit mitgeben
-powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-install.ps1 -Minutes 0 `
-    -Config C:\pfad\zu\meiner\config.local.sh -Dates -Muell
+powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-overlay-install.ps1 `
+    -PublicRepo C:\kindle-dashboard-work\kindle-dashboard `
+    -Repo C:\kindle-config -Config -Dates `
+    -MarkerRelative extensions/dashboard/loop.sh
 ```
 
-**Abweichende Pfade:** Wer `DATES_FILE` bzw. `MUELL_FILE` in der eigenen
-`config.local.sh` auf benutzerdefinierte Pfade setzt, muss die betroffenen
-Overlay-Dateien **manuell** an diese Pfade kopieren. Der Watcher kennt nur die
-Standardpfade `extensions/dashboard/local/dates.txt` und
-`extensions/dashboard/local/muell.ics` (und legt die `.bak`-Sicherungen dort
-an).
+`-PublicRepo`, `-Repo` und `-Config` sind im Standard-Modus Pflicht. `-Dates`
+ist ein separates Opt-in.
 
-## Was kopiert wird (Positivliste)
+Öffentliche Quellen:
 
-- `extensions/dashboard/loop.sh`, `render.awk`, `stop.sh`, `config.example.sh`,
-  `dates.example.txt`, `muell.example.ics`
-- `tools/RUNME.sh` → `RUNME.sh` im Wurzelverzeichnis des Laufwerks
-- `extensions/dashboard/icons/*.png` (binär, unverändert)
+- `extensions/dashboard/loop.sh`, `render.awk`, `stop.sh`, `probe-oepnv.sh`
+- `tools/RUNME.sh` → `RUNME.sh`
+- `extensions/dashboard/icons/*.png`
 
-Textdateien werden nach **LF** konvertiert (CRLF/CR → LF) und **ohne BOM**
-geschrieben; PNGs werden binär 1:1 kopiert. Jede Datei wird zunächst als
-`<datei>.install-tmp` **neben der Zieldatei auf dem Laufwerk** geschrieben, mit
-`Copy-Item` über die Zieldatei kopiert, per SHA-256 verifiziert (Temp gegen
-Ziel) und anschließend wieder gelöscht.
+Private Quellen und Ziele:
 
-## Was nicht enthalten ist
+- `config.local.sh` → `extensions/dashboard/config.local.sh` (Pflicht, Backup)
+- `muell.ics` → `extensions/dashboard/muell.ics`
+- `dates.txt` → `extensions/dashboard/dates.txt` (nur mit `-Dates`, Backup)
 
-Private und zur Laufzeit generierte Dateien sind **nicht** Teil des
-öffentlichen Exports und werden niemals automatisch kopiert, z. B.
-`config.local.sh`, `dates.txt`, `muell.ics`, `weather.csv`, Logs und
-`menu.json`. Auch **FBInk** ist eine externe Voraussetzung (siehe oben).
+Die private Config muss zu diesen Legacy-Zielen passen:
 
-Die optionalen Overlays (`-Config`, `-Dates`, `-Muell`) sind ausdrückliche
-Opt-ins. `-Config` zielt auf `extensions/dashboard/config.local.sh`, `-Dates`
-und `-Muell` auf `extensions/dashboard/local/dates.txt` bzw.
-`extensions/dashboard/local/muell.ics`. Vor dem Überschreiben einer
-Overlay-Zieldatei legt das Skript eine Sicherungskopie `<datei>.bak` neben der
-Zieldatei auf dem Laufwerk an (bei `-Dates`/`-Muell` also im Ordner `local/`);
-bei identischem Inhalt wird die Datei übersprungen (kein `.bak`, keine Kopie).
+```sh
+DATES_FILE="$DIR/dates.txt"
+MUELL_FILE="$DIR/muell.ics"
+```
+
+Öffentliche Standardinstallationen ohne dieses Overlay verwenden weiterhin die
+in `config.example.sh` dokumentierten `local/`-Pfade.
+
+## Isolierter ÖPNV-Probe
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-overlay-install.ps1 `
+    -PublicRepo C:\kindle-dashboard-work\kindle-dashboard -OepnvProbe `
+    -MarkerRelative extensions/dashboard/loop.sh
+```
+
+Im Probe-Modus wird **nur `-PublicRepo` gelesen**. `-Repo` wird nicht aufgelöst.
+Kopiert werden exakt drei öffentliche Dateien:
+
+- `tools/RUNME.sh` → `RUNME.sh`
+- `extensions/dashboard/probe-oepnv.sh`
+- `tools/OEPNV-PROBE` → `OEPNV-PROBE`
+
+Private Config, Termine, Kalender und Icons bleiben unangetastet. Eine auf dem
+Gerät vorhandene Config wird weiterverwendet. Ohne `OEPNV_STOP_ID` endet der
+Probe mit `result=config_missing`, bevor WLAN geändert wird. Das Ergebnis steht
+anschließend in `PROBE-OEPNV.txt` im Kindle-Wurzelverzeichnis.
+
+## Sicherheit und Fehlerverhalten
+
+- Textdateien werden zu LF ohne BOM normalisiert; PNGs bleiben binär identisch.
+- Identische normalisierte Zieldateien werden übersprungen.
+- Backups heißen `<ziel>.bak-<SHA256>` und werden vor und nach dem Schreiben
+  verifiziert. Klassische `.bak`-Dateien bleiben unangetastet.
+- Backup- und Rollback-Fehler sind fatal und werden nicht wiederholt.
+- Offene Kopien werden bis zum `-Minutes`-Timeout erneut versucht;
+  `-Minutes 0` prüft genau einmal.
+- Scanfehler und mehrere passende Laufwerke brechen vor dem ersten Kopieren ab.
+
+## Host-Tests
+
+```powershell
+pwsh -NoProfile -File tools\win\test-kindle-overlay-install.ps1
+pwsh -NoProfile -File tools\win\test-kindle-overlay-entrypoint.ps1
+```
+
+Unter Windows PowerShell 5.1 `powershell.exe` statt `pwsh` verwenden. Die Tests
+nutzen ausschließlich synthetische temporäre Roots und Laufwerke. Aktueller
+Nachweis: **199 Installer-Assertions und 97 Entry-Point-Assertions** unter
+PowerShell 7.7.1. Physische `DriveInfo`-Enumeration, FAT/USB und Gerätetiming
+bleiben separate Gerätevalidierung; durch diese Tests wird nichts deployt.
 
 ## Exit-Codes
 
 | Code | Bedeutung |
 | --- | --- |
-| `0` | Alle Dateien kopiert und verifiziert (identische Overlays übersprungen). |
-| `1` | Parameter-/Nutzungsfehler oder unerwarteter Fehler. |
-| `2` | Quelldatei(en) fehlen – es wurde nichts deployiert. |
-| `3` | Kein Laufwerk mit Marker innerhalb von `-Minutes` gefunden (keine Scanfehler; Dateien ausstehend). |
-| `4` | Kopier-/Verify-Fehler oder ausstehende Dateien nach Deploy-Beginn. |
-| `5` | Laufwerk-Scanfehler (Enumeration/Inspektion, werden einzeln protokolliert) **oder** mehrere Laufwerke mit Marker – Abbruch **vor dem ersten Kopiervorgang** (fail closed; alle Dateien ausstehend). |
+| `0` | Kopiert und verifiziert; identische Dateien übersprungen. |
+| `1` | Parameterfehler oder unerwarteter Fehler. |
+| `2` | Root, Config oder Quelldatei fehlt – nichts deployt. |
+| `3` | Kein passendes Laufwerk innerhalb von `-Minutes`. |
+| `4` | Kopier-/Verify-Fehler, Rollback-Fehler oder ausstehende Dateien. |
+| `5` | Scanfehler oder mehrere passende Laufwerke – Abbruch vor dem Kopieren. |

@@ -11,10 +11,18 @@ sh extensions/dashboard/check.sh
 sh extensions/dashboard/check-busybox.sh
 sh -n extensions/dashboard/loop.sh
 sh -n extensions/dashboard/stop.sh
+sh -n extensions/dashboard/probe-oepnv.sh
 sh -n tools/RUNME.sh
 sh tools/test_runme.sh
 sh preview-fixtures.sh
 sh preview-views.sh
+```
+
+Bei Änderungen am Overlay-Deploy zusätzlich:
+
+```powershell
+pwsh -NoProfile -File tools/win/test-kindle-overlay-install.ps1
+pwsh -NoProfile -File tools/win/test-kindle-overlay-entrypoint.ps1
 ```
 
 `check-busybox.sh` beendet sich mit Exit 2, wenn kein BusyBox vorhanden ist.
