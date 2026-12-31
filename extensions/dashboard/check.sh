@@ -413,17 +413,135 @@ expect "$mv_stress" "|1 / 1"
 expect "$mv_stress" "T|B|34|896|50|416||14"       # Mar 14 (Sat, row 2)
 expect "$mv_stress" "I|wrest-32|896|462"
 expect "$mv_stress" "T|R|24|933|50|466||Rest"
+
+# Optional third row on home: air-quality tile (left) and NAS status tile
+# (right), both config-gated (air_on/nas_on) and without tap zones. Synthetic
+# fixtures: air.csv mirrors the Open-Meteo air-quality CSV shape (meta,
+# current, hourly pollen), nas.txt the loop.sh "stand," marker + endpoint text.
+# epoch 1793821500 = 2026-11-04 20:45 local (UTC+1 from the weather meta).
+cat > "$DATE_DIR/air.csv" <<'EOF'
+latitude,longitude,elevation,utc_offset_seconds,timezone,timezone_abbreviation
+49.0,10.0,181.0,3600,Europe/Berlin,GMT+1
+
+time,european_aqi (EAQI),pm2_5 (μg/m³)
+2026-11-04T20:00,20,3.7
+
+time,birch_pollen (grains/m³),grass_pollen (grains/m³),alder_pollen (grains/m³)
+2026-11-04T00:00,0.0,0.0,0.0
+2026-11-04T12:00,12.4,7.7,3.2
+2026-11-04T13:00,8.1,2.0,1.0
+2026-11-05T00:00,30.0,5.0,0.0
+EOF
+air_render() {
+    awk -v place=Beispielstadt -v batt=87 -v view=home -v epoch=1793821500 \
+        -v air_file="$1" -v air_on="${2:-1}" \
+        -f render.awk "$DATE_DIR/weather.csv" "$1"
+}
+airhome=$(air_render "$DATE_DIR/air.csv")
+expect "$airhome" "R|36|980|490|380|B"           # air tile frame (third row left)
+expect "$airhome" "R|40|984|482|372|W"
+expect "$airhome" "T|B|44|56|566|994||Luftqualität"
+expect "$airhome" "R|52|1048|458|3|B"            # rule under the title row
+expect "$airhome" "T|B|100|56|566|1060|c|20"     # big EAQI number
+expect "$airhome" "T|R|34|56|566|1186|cg|gut"    # band word (0-20)
+expect "$airhome" "T|R|28|56|566|1236|cg|PM2,5 3,7 µg/m³"
+# Pollen: today's maxima only (the 2026-11-05 row is ignored); of the three
+# types above 0 the smallest (Erle 3) is dropped so the line stays in frame.
+expect "$airhome" "T|R|26|56|566|1274|cg|Pollen: Birke 12 · Gräser 8"
+expect "$airhome" "T|R|26|56|566|1310|g|Daten von heute"
+absent "$airhome" "R|546|980|490|380|B"          # no NAS tile without nas_on
+# Band words at the EEA edges (0-20 gut, 20-40 mäßig, 40-60 erhöht,
+# 60-80 schlecht, 80-100 sehr schlecht, above extrem schlecht).
+for band in 40:mäßig 45:erhöht 80:schlecht 95:sehr\ schlecht 150:extrem\ schlecht; do
+    v=${band%%:*}; w=${band#*:}
+    sed "s/T20:00,20,3.7/T20:00,$v,3.7/" "$DATE_DIR/air.csv" > "$DATE_DIR/air_band.csv"
+    expect "$(air_render "$DATE_DIR/air_band.csv")" "T|R|34|56|566|1186|cg|$w"
+done
+# Pollen drop paths: with three types above 0 the smallest is dropped —
+# first, middle or last position.
+mkpollen() {  # $1..$3 = birch/grass/alder maxima on 2026-11-04
+    sed -e "s/^2026-11-04T12:00,.*/2026-11-04T12:00,$1,$2,$3/" \
+        -e "s/^2026-11-04T13:00,.*/2026-11-04T13:00,0.0,0.0,0.0/" \
+        -e "s/^2026-11-05T00:00,.*/2026-11-05T00:00,0.0,0.0,0.0/" "$DATE_DIR/air.csv"
+}
+mkpollen 2.0 15.0 9.0 > "$DATE_DIR/air_dropfirst.csv"
+expect "$(air_render "$DATE_DIR/air_dropfirst.csv")" "T|R|26|56|566|1274|cg|Pollen: Gräser 15 · Erle 9"
+mkpollen 15.0 2.0 9.0 > "$DATE_DIR/air_dropmiddle.csv"
+expect "$(air_render "$DATE_DIR/air_dropmiddle.csv")" "T|R|26|56|566|1274|cg|Pollen: Birke 15 · Erle 9"
+mkpollen 0.0 0.0 0.0 > "$DATE_DIR/air_nopollen.csv"
+airnp=$(air_render "$DATE_DIR/air_nopollen.csv")
+absent "$airnp" "Pollen:"                        # all zero: no pollen line
+expect "$airnp" "Daten von heute"
+# Stale fetch (all rows from yesterday): footer names the data day, and no
+# pollen line because no hourly row matches today.
+sed -e 's/2026-11-04T20:00,20,3.7/2026-11-03T20:00,20,3.7/' \
+    -e 's/^2026-11-04T/2026-11-03T/' \
+    -e 's/^2026-11-05T00:00,30.0,5.0,0.0/2026-11-03T23:00,0.0,0.0,0.0/' \
+    "$DATE_DIR/air.csv" > "$DATE_DIR/air_stale.csv"
+airstale=$(air_render "$DATE_DIR/air_stale.csv")
+expect "$airstale" "T|R|26|56|566|1310|g|Daten vom 03.11.2026"
+absent "$airstale" "Pollen:"
+# Empty file: frame + empty state; disabled (air_on=0): no tile at all.
+: > "$DATE_DIR/air_empty.csv"
+airempty=$(air_render "$DATE_DIR/air_empty.csv")
+expect "$airempty" "R|36|980|490|380|B"
+expect "$airempty" "T|R|32|56|566|1072|g|Noch keine Daten"
+expect "$airempty" "Erscheinen nach der ersten"
+airoff=$(air_render "$DATE_DIR/air.csv" 0)
+absent "$airoff" "R|36|980|490|380|B"
+absent "$airoff" "Luftqualität"
+# NAS status tile (third row right): big state word, up to two detail lines,
+# footer with the local time of the last fetch (stand marker + weather offset).
+printf 'stand,1952\nok\ntemp=41\nuptime=14d\n' > "$DATE_DIR/nas.txt"
+nas_render() {
+    awk -v place=Beispielstadt -v batt=87 -v view=home -v epoch=1793821500 \
+        -v nas_file="$1" -v nas_on="${2:-1}" -v nas_label=NAS -v nas_stale="${3:-0}" \
+        -f render.awk "$DATE_DIR/weather.csv" "$1"
+}
+nashome=$(nas_render "$DATE_DIR/nas.txt")
+expect "$nashome" "R|546|980|490|380|B"          # NAS tile frame
+expect "$nashome" "R|550|984|482|372|W"
+expect "$nashome" "T|B|44|566|56|994||NAS"
+expect "$nashome" "R|562|1048|458|3|B"
+expect "$nashome" "T|B|100|566|56|1060|c|ok"     # big state word
+expect "$nashome" "T|R|28|566|56|1186|cg|temp=41"   # detail lines
+expect "$nashome" "T|R|28|566|56|1236|cg|uptime=14d"
+expect "$nashome" "T|R|26|566|56|1310|cg|Stand 20:52"  # 19:52 UTC + 3600 s
+absent "$nashome" "R|36|980|490|380|B"           # no air tile without air_on
+nasoff=$(nas_render "$DATE_DIR/nas.txt" 1 1)
+expect "$nasoff" "T|B|26|566|56|1310|c|Offline · Stand 20:52"  # last fetch failed
+: > "$DATE_DIR/nas_empty.txt"
+nasempty=$(nas_render "$DATE_DIR/nas_empty.txt")
+expect "$nasempty" "R|546|980|490|380|B"
+expect "$nasempty" "Noch keine Daten"
+nasdisabled=$(nas_render "$DATE_DIR/nas.txt" 0)
+absent "$nasdisabled" "R|546|980|490|380|B"
+# More than two detail lines: only the first two are drawn.
+printf 'stand,1952\nok\nzeile2\nzeile3\nzeile4\n' > "$DATE_DIR/nas_many.txt"
+nasmany=$(nas_render "$DATE_DIR/nas_many.txt")
+expect "$nasmany" "|cg|zeile2"
+expect "$nasmany" "|cg|zeile3"
+absent "$nasmany" "zeile4"
+# Both tiles together (the layout the device draws when both are enabled).
+bothhome=$(awk -v place=Beispielstadt -v batt=87 -v view=home -v epoch=1793821500 \
+    -v air_file="$DATE_DIR/air.csv" -v air_on=1 \
+    -v nas_file="$DATE_DIR/nas.txt" -v nas_on=1 -v nas_label=NAS -v nas_stale=0 \
+    -f render.awk "$DATE_DIR/weather.csv" "$DATE_DIR/air.csv" "$DATE_DIR/nas.txt")
+expect "$bothhome" "R|36|980|490|380|B"
+expect "$bothhome" "R|546|980|490|380|B"
 rm -rf "$DATE_DIR"
 # Box rules: on home only the three pinned tile frames may be boxed, on today only
 # the wide weather tile frame at y=190 (rules h<=8 and small gauge parts like the
 # battery w<=60 are excepted); 10d keeps the original rule — no full-width boxes
 # (w >= 900) taller than a rule, the small range bars (w=143) are by design.
-printf '%s\n' "$home" "$cold" "$offline" "$lowbatt" "$dates" "$cd1" "$cd2" "$easter" "$christmas" "$empty_home" "$empty_with_dates" "$empty_noepoch" | awk -F'|' '
+printf '%s\n' "$home" "$cold" "$offline" "$lowbatt" "$dates" "$cd1" "$cd2" "$easter" "$christmas" "$empty_home" "$empty_with_dates" "$empty_noepoch" "$airhome" "$airempty" "$nashome" "$nasempty" "$bothhome" | awk -F'|' '
     $1 == "R" && $5 > 8 && $4 > 60 {
         tile = (($2 == 36 || $2 == 546) && $3 == 110 && $4 == 490 && $5 == 510) || \
                (($2 == 40 || $2 == 550) && $3 == 114 && $4 == 482 && $5 == 502) || \
                ($2 == 36 && $3 == 640 && $4 == 490 && $5 == 320) || \
-               ($2 == 40 && $3 == 644 && $4 == 482 && $5 == 312)
+               ($2 == 40 && $3 == 644 && $4 == 482 && $5 == 312) || \
+               (($2 == 36 || $2 == 546) && $3 == 980 && $4 == 490 && $5 == 380) || \
+               (($2 == 40 || $2 == 550) && $3 == 984 && $4 == 482 && $5 == 372)
         if (!tile) { print "unexpected box on home (only the tiles may be framed): " $0; bad = 1 }
     }
     END { exit bad }' || fail=1
@@ -468,6 +586,8 @@ pin loop.sh 'NAV_MID_X=668'
 pin render.awk 'TX1 = 36; TX2 = 546; TY = 110; TY2 = 190; TW = 490; TH = 510'
 pin render.awk 'CX = 36; CY = 640; CW = 490; CH = 320'
 pin render.awk 'MX = 546; MY = 640; MW = 490; MH = 320'
+pin render.awk 'AX = 36; AY = 980; AW = 490; AH = 380'
+pin render.awk 'NX = 546; NW = 490'
 pin render.awk 'NBX = 300; NMX = 668'
 
 # Every referenced icon must exist as a PNG, or the device would show nothing.
@@ -479,7 +599,7 @@ missing_icons=$(printf '%s\n' "$home" "$today" "$week" "$muell" "$muell_empty" "
 
 # Everything must fit on the 1072x1448 screen (the waste tile renders are
 # included since the 36 px font sits close to the tile's bottom edge).
-printf '%s\n' "$home" "$today" "$week" "$dates" "$cd1" "$cd2" "$easter" "$christmas" "$empty_home" "$empty_today" "$empty_noepoch" "$empty_with_dates" "$muell" "$muell_empty" "$muell_old" "$muell_time" "$mv0" "$mv1" "$mvm1" "$mvwrap" "$mvback" "$mv_nw" "$mv_none" "$mv_stress" | awk -F'|' '
+printf '%s\n' "$home" "$today" "$week" "$dates" "$cd1" "$cd2" "$easter" "$christmas" "$empty_home" "$empty_today" "$empty_noepoch" "$empty_with_dates" "$muell" "$muell_empty" "$muell_old" "$muell_time" "$mv0" "$mv1" "$mvm1" "$mvwrap" "$mvback" "$mv_nw" "$mv_none" "$mv_stress" "$airhome" "$airnp" "$airstale" "$airempty" "$nashome" "$nasoff" "$nasempty" "$nasmany" "$bothhome" | awk -F'|' '
     $1 == "R" { x = $2; y = $3; r = $2 + $4; b = $3 + $5 }
     $1 == "I" { n = split($2, p, "-"); w = h = p[n] + 0; if ($2 ~ /^dots/) { w = 197; h = 25 }
                 x = $3; y = $4; r = $3 + w; b = $4 + h }

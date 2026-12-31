@@ -11,13 +11,19 @@
 #       (current UTC seconds), dates_file (optional local dates file),
 #       cd (countdown index, wraps modulo the number of valid countdowns),
 #       mw (waste month offset relative to the current month, wraps modulo the
-#       month count of muell.ics).
+#       month count of muell.ics),
+#       air_file/air_on (optional air-quality CSV input and its home-tile switch),
+#       nas_file/nas_on/nas_stale/nas_label (optional NAS status input, home-tile
+#       switch, offline flag of the last fetch and tile title).
 # Input: weather.csv (see loop.sh's fetch), optionally dates.txt. Dates are either
 #       YYYY-MM-DD,Text for a one-time event or MM-DD,Text for an annual event.
 # Regional profile currently implemented: Bavarian holidays and Europe/Berlin DST
 # for ICS timestamps; adapt these functions before using another region.
 # Views: "home" is the start overview with the weather tile, the date tile (with
-#       the next holiday integrated) and the compact countdown tile; "today" shows
+#       the next holiday integrated) and the compact countdown tile, plus the
+#       waste tile when muell_file is supplied; an optional third row holds the
+#       config-gated air-quality tile (air_on) and NAS status tile (nas_on),
+#       both without tap zones; "today" shows
 #       one full-width weather tile with all details inside plus two hourly rows;
 #       "10d" is the 10-day detail view; "muell" shows the waste calendar as
 #       month pages (all appointments of muell.ics, one month per page, no
@@ -599,15 +605,110 @@ function muell_view(   n, i, k, key, months, found, cur, tkey, idx, mkey, yy, mm
     img("wbaum-40", 640, ly + 52); text("R", 26, 688, 56, ly + 60, "g", "Christbaum")
 }
 
+# European AQI band as a German word (EEA bands: 0-20 good, 20-40 fair,
+# 40-60 moderate, 60-80 poor, 80-100 very poor, above extremely poor).
+function aqi_text(v,   x) {
+    x = v + 0
+    if (x <= 20) return "gut"
+    if (x <= 40) return "mäßig"
+    if (x <= 60) return "erhöht"
+    if (x <= 80) return "schlecht"
+    if (x <= 100) return "sehr schlecht"
+    return "extrem schlecht"
+}
+
+# Optional air-quality tile (home, third row left; only when air_on = 1).
+# Big EAQI number with its band word, the PM2,5 line, today's pollen maxima
+# (up to the two highest types, only above 0) and a footer with the data day.
+# All font sizes fixed (umlaut rule: no length()-based shrinking). Geometry
+# AX/AY/AW/AH lives in BEGIN; the tile has no tap zone.
+function air_tile(   L, R, i, d, birch, grass, alder, n, pn, pv, s) {
+    frame(AX, AY, AW, AH, TT)
+    L = AX + 20; R = 1072 - (AX + AW - 20)
+    text("B", 44, L, R, AY + 14, "", "Luftqualität")
+    box(AX + 16, AY + 68, AW - 32, 3, "B")     # rule under the title row
+    if (air_aqi == "") {
+        text("R", 32, L, R, AY + 92, "g", "Noch keine Daten")
+        text("R", 26, L, R, AY + 140, "g", "Erscheinen nach der ersten")
+        text("R", 26, L, R, AY + 176, "g", "Aktualisierung über WLAN.")
+        return
+    }
+    text("B", 100, L, R, AY + 80, "c", sprintf("%d", air_aqi + 0.5))
+    text("R", 34, L, R, AY + 206, "cg", aqi_text(air_aqi))
+    if (air_pm != "") {
+        s = sprintf("%.1f", air_pm); gsub(/\./, ",", s)
+        text("R", 28, L, R, AY + 256, "cg", "PM2,5 " s " µg/m³")
+    }
+    # Today's pollen maxima per type (hourly rows of the fetch day); show up to
+    # the two highest types above 0 so the line stays inside the frame.
+    birch = 0; grass = 0; alder = 0
+    for (i = 1; i <= nair; i++) {
+        if (substr(airht[i], 1, 10) != today) continue
+        if (airbirch[i] + 0 > birch) birch = airbirch[i] + 0
+        if (airgrass[i] + 0 > grass) grass = airgrass[i] + 0
+        if (airalder[i] + 0 > alder) alder = airalder[i] + 0
+    }
+    n = 0
+    if (birch > 0) { n++; pn[n] = "Birke"; pv[n] = birch }
+    if (grass > 0) { n++; pn[n] = "Gräser"; pv[n] = grass }
+    if (alder > 0) { n++; pn[n] = "Erle"; pv[n] = alder }
+    if (n > 2) {  # drop the smallest of the three (ties drop the later type)
+        if (pv[1] <= pv[2] && pv[1] <= pv[3]) { pn[1] = pn[2]; pv[1] = pv[2]; pn[2] = pn[3]; pv[2] = pv[3] }
+        else if (pv[2] <= pv[3]) { pn[2] = pn[3]; pv[2] = pv[3] }
+        n = 2
+    }
+    if (n > 0) {
+        s = "Pollen: " pn[1] " " sprintf("%d", pv[1] + 0.5)
+        if (n > 1) s = s " · " pn[2] " " sprintf("%d", pv[2] + 0.5)
+        text("R", 26, L, R, AY + 294, "cg", s)
+    }
+    if (air_time != "") {
+        d = substr(air_time, 1, 10)
+        s = (d == today ? "Daten von heute" : "Daten vom " short_date(d))
+        text("R", 26, L, R, AY + 330, "g", s)
+    }
+}
+
+# Optional NAS status tile (home, third row right; only when nas_on = 1).
+# Big state word (keep it short — fixed 100 px), up to two detail lines and a
+# footer with the local time of the last fetch; "Offline ·" when the last fetch
+# failed (nas_stale = 1). Geometry NX/AY/NW/AH lives in BEGIN; no tap zone.
+function nas_tile(   L, R, i, mins, stamp) {
+    frame(NX, AY, NW, AH, TT)
+    L = NX + 20; R = 1072 - (NX + NW - 20)
+    text("B", 44, L, R, AY + 14, "", nas_label)
+    box(NX + 16, AY + 68, NW - 32, 3, "B")     # rule under the title row
+    if (nnas == 0) {
+        text("R", 32, L, R, AY + 92, "g", "Noch keine Daten")
+        text("R", 26, L, R, AY + 140, "g", "Erscheinen nach der ersten")
+        text("R", 26, L, R, AY + 176, "g", "Aktualisierung über WLAN.")
+        return
+    }
+    text("B", 100, L, R, AY + 80, "c", nasline[1])
+    for (i = 2; i <= nnas && i <= 3; i++)
+        text("R", 28, L, R, AY + 206 + (i - 2) * 50, "cg", nasline[i])
+    if (nas_stand != "") {
+        # Same UTC -> local conversion as the header's update stamp.
+        mins = (int(nas_stand / 100) * 60 + nas_stand % 100 + int(offset / 60) + 1440) % 1440
+        stamp = sprintf("%02d:%02d", int(mins / 60), mins % 60)
+        if (nas_stale) text("B", 26, L, R, AY + 330, "c", "Offline · Stand " stamp)
+        else text("R", 26, L, R, AY + 330, "cg", "Stand " stamp)
+    }
+}
+
 function home_view() {
     # Start overview: weather tile (left, tap opens "today"), date tile with the
     # next holiday (right), the compact countdown tile below left and the waste
     # calendar tile below right (only when muell_file is supplied). Geometry
     # lives in BEGIN and must match loop.sh's WEATHER_TILE/COUNTDOWN_TILE knobs.
+    # The optional third row (air quality left, NAS status right) is drawn only
+    # when loop.sh enables it via air_on/nas_on; neither tile has a tap zone.
     weather_tile(TY)
     date_tile(TY)
     countdown_tile()
     if (muell_file != "") waste_tile()
+    if (air_on) air_tile()
+    if (nas_on) nas_tile()
 }
 
 # Next hours, every 1 h, in two full-width rows of 7 slots below the tiles
@@ -731,6 +832,7 @@ function week_view(   lo, hi, k, i, r, dd, dots, rain, span, x1, x2) {
 
 BEGIN {
     FS = ","; sec = 0; nh = 0; nd = 0; ndates = 0; nholidays = 0; offset = 0; muell_n = 0  # counters must start numeric: an unset one indexes as ""
+    nair = 0; nnas = 0; airsec = 0
     today = ""; ti = -1
     if (view == "") view = "home"
     if (cd == "") cd = 0
@@ -743,6 +845,10 @@ BEGIN {
     CX = 36; CY = 640; CW = 490; CH = 320; CT = 4
     # Waste calendar tile (home, right cell of the second row, no tap zone).
     MX = 546; MY = 640; MW = 490; MH = 320
+    # Optional third row on home (no tap zones): air-quality tile left and NAS
+    # status tile right, drawn only when loop.sh passes air_on/nas_on = 1.
+    AX = 36; AY = 980; AW = 490; AH = 380
+    NX = 546; NW = 490
     # Detail navigation row: loop.sh's NAV_BACK_X/NAV_MID_X must match NBX/NMX.
     NBX = 300; NMX = 668
     split("Montag Dienstag Mittwoch Donnerstag Freitag Samstag Sonntag", dayname, " ")
@@ -785,6 +891,33 @@ muell_file != "" && FILENAME == muell_file {
         muell_title[muell_n] = sm
         next
     }
+    next
+}
+# Air quality (air.csv, fourth input): the same CSV section shape as the weather
+# file (meta, current, hourly), identified by its explicit name like the other
+# optional inputs; every line ends in next so it never reaches the weather rules
+# below. Fetched once per UTC day by loop.sh (plain http, Open-Meteo air-quality
+# API); pollen arrives hourly, the tile uses today's maximum per type.
+FILENAME == air_file {
+    if ($0 == "") { airsec++; next }
+    if (airsec == 0) next                      # meta header and values
+    if ($1 == "time") next                     # section header rows
+    if (airsec == 1) { air_time = $1; air_aqi = $2; air_pm = $3; next }
+    if (airsec == 2) {
+        nair++
+        airht[nair] = $1; airbirch[nair] = $2; airgrass[nair] = $3; airalder[nair] = $4
+        next
+    }
+    next
+}
+# NAS status (nas.txt, fifth input): loop.sh prepends "stand,HHMM" (UTC of the
+# fetch); the remaining lines are the endpoint's plain text — line 1 the short
+# state word, the following ones details. Every line ends in next (weather rules!).
+FILENAME == nas_file {
+    if ($0 == "") next
+    if ($0 ~ /^stand,/) { nas_stand = substr($0, 7); next }
+    nnas++
+    nasline[nnas] = $0
     next
 }
 # Identify the optional second input by its explicit name, not NR != FNR: the

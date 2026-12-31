@@ -157,5 +157,58 @@ same_muell "waste month view" "$CSV" -v view=muell -v epoch=1793821500 -v mw=0
 same_muell "waste month view, next month" "$CSV" -v view=muell -v epoch=1793821500 -v mw=1
 same_muell "waste month view, negative wrap" "$CSV" -v view=muell -v epoch=1793821500 -v mw=-2
 same_muell "waste month view, no weather" "$CSV.empty" -v view=muell -v epoch=1793821500 -v mw=0
-rm -f "$CSV" "$CSV.cold" "$CSV.empty" "$DATES" "$DATES_UMLAUT" "$MUELL"
+# Optional third row on home: the air-quality CSV (fourth input) and the NAS
+# status file (fifth input) must render identically on host and busybox awk —
+# including the umlaut lines (Luftqualität, Gräser, µg/m³), which use fixed
+# font sizes so no length() count can diverge between the awks.
+AIR=$(mktemp)
+cat > "$AIR" <<'EOF'
+latitude,longitude,elevation,utc_offset_seconds,timezone,timezone_abbreviation
+49.0,10.0,181.0,3600,Europe/Berlin,GMT+1
+
+time,european_aqi (EAQI),pm2_5 (μg/m³)
+2026-11-04T20:00,20,3.7
+
+time,birch_pollen (grains/m³),grass_pollen (grains/m³),alder_pollen (grains/m³)
+2026-11-04T00:00,0.0,0.0,0.0
+2026-11-04T12:00,12.4,7.7,3.2
+2026-11-05T00:00,30.0,5.0,0.0
+EOF
+NAS=$(mktemp)
+printf 'stand,1952\nok\ntemp=41\nuptime=14d\n' > "$NAS"
+same_air() {
+    label=$1; input=$2; shift 2
+    a=$(awk -v place=Beispielstadt -v batt=87 -v air_file="$AIR" -v air_on=1 "$@" \
+        -f render.awk "$input" "$AIR")
+    b=$("$BB" awk -v place=Beispielstadt -v batt=87 -v air_file="$AIR" -v air_on=1 "$@" \
+        -f render.awk "$input" "$AIR")
+    if [ "$a" != "$b" ]; then
+        echo "$label: busybox awk and the host awk disagree:"
+        printf '%s\n' "$a" > "$CSV.host"
+        printf '%s\n' "$b" > "$CSV.busybox"
+        diff "$CSV.host" "$CSV.busybox" | sed 's/^/    /'
+        rm -f "$CSV.host" "$CSV.busybox"
+        fail=1
+    fi
+}
+same_nas() {
+    label=$1; input=$2; shift 2
+    a=$(awk -v place=Beispielstadt -v batt=87 -v nas_file="$NAS" -v nas_on=1 -v nas_label=NAS "$@" \
+        -f render.awk "$input" "$NAS")
+    b=$("$BB" awk -v place=Beispielstadt -v batt=87 -v nas_file="$NAS" -v nas_on=1 -v nas_label=NAS "$@" \
+        -f render.awk "$input" "$NAS")
+    if [ "$a" != "$b" ]; then
+        echo "$label: busybox awk and the host awk disagree:"
+        printf '%s\n' "$a" > "$CSV.host"
+        printf '%s\n' "$b" > "$CSV.busybox"
+        diff "$CSV.host" "$CSV.busybox" | sed 's/^/    /'
+        rm -f "$CSV.host" "$CSV.busybox"
+        fail=1
+    fi
+}
+same_air "air quality" "$CSV" -v view=home -v epoch=1793821500
+same_air "air quality, no weather" "$CSV.empty" -v view=home -v epoch=1793821500
+same_nas "nas status" "$CSV" -v view=home -v epoch=1793821500
+same_nas "nas offline" "$CSV" -v view=home -v epoch=1793821500 -v nas_stale=1
+rm -f "$CSV" "$CSV.cold" "$CSV.empty" "$DATES" "$DATES_UMLAUT" "$MUELL" "$AIR" "$NAS"
 [ $fail = 0 ] && echo ok || exit 1

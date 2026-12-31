@@ -19,3 +19,18 @@ OPEN_METEO_URL="http://api.open-meteo.com/v1/forecast?latitude=$LAT&longitude=$L
 # Optional one-shot OEPNV connectivity probe; real IDs stay in private config:
 # OEPNV_STOP_ID="de-DELFI_de:example:123"
 # OEPNV_USER_AGENT="kindle-dashboard/0.1 (+https://github.com/TheYeshir13/kindle-dashboard)"
+# Optional air-quality tile on home (third row left, no tap zone): set to 1 to
+# fetch the Open-Meteo air-quality API once per UTC day inside the Wi-Fi
+# refresh window (plain http, CSV) and show EAQI, PM2,5 and today's pollen
+# maxima (Birke/Gräser/Erle). Default 0 = no tile, no fetch.
+# AIR_QUALITY=0
+# Complete URL override; built from LAT/LON/TIMEZONE when unset:
+# AIR_URL="http://air-quality-api.open-meteo.com/v1/air-quality?latitude=$LAT&longitude=$LON&timezone=$TIMEZONE&format=csv&current=european_aqi,pm2_5&hourly=birch_pollen,grass_pollen,alder_pollen&forecast_days=2"
+# Optional NAS status tile on home (third row right, no tap zone): plain-http
+# LAN endpoint returning plain text — first line a short state word (shown
+# big), then up to two detail lines. Fetched every refresh; a failed fetch
+# shows "Offline · Stand HH:MM" with the last good time. Empty = no tile.
+# NAS_URL="http://192.168.x.y:PORT/health"
+# NAS_LABEL="NAS"
+# Runtime files of both tiles (gitignored): air.csv, air.day, air.new,
+# nas.txt, nas.new — override paths with AIR_FILE/AIR_DAY/NAS_FILE if needed.

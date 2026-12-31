@@ -10,7 +10,9 @@ Termine, Kalender und Haltestellen-IDs werden nicht hier versioniert.
 
 ## Views
 
-- `home`: Wetter-, Datums-, Countdown- und Abfall-Kachel.
+- `home`: Wetter-, Datums-, Countdown- und Abfall-Kachel. Mit aktivierter
+  Config kommt eine optionale dritte Kachelreihe hinzu (Luftqualität links,
+  NAS-Status rechts, siehe unten).
 - `today`: aktuelle Details, 14 Stunden in 1-h-Schritten sowie UV-, Sonnen-
   und Mond-Kacheln.
 - `10d`: Zehn-Tage-Übersicht.
@@ -51,6 +53,9 @@ wechselt sie nicht automatisch.
    `OEPNV_USER_AGENT` nur in der privaten `config.local.sh` setzen.
 4. Optionale Termine und Kalender als synthetische Beispiele ansehen:
    `dates.example.txt` und `muell.example.ics`.
+5. Optionale Zusatz-Kacheln (standardmäßig aus): `AIR_QUALITY=1` für die
+   Luftqualitäts-Kachel und `NAS_URL` für die NAS-Status-Kachel — Details im
+   Abschnitt „Optionale Kacheln" unten.
 
 Standardmäßig legt das Dashboard lokale Eingaben unter
 `extensions/dashboard/local/` an. Dort können `dates.txt` und `muell.ics`
@@ -70,6 +75,42 @@ wird. Eine produktive Abfahrtsanzeige ist noch nicht enthalten; für eine
 spätere Nutzung bleiben Attribution, Request-Limits und die Bedingungen unter
 <https://transitous.org/sources/> zu prüfen. Der Windows-Deploy für den Probe
 ist in `tools/win/README.md` beschrieben.
+
+## Optionale Kacheln: Luftqualität und NAS-Status
+
+Beide Kacheln sind standardmäßig **aus** (kein Fetch, kein Layout-Effekt),
+haben **keine Tap-Zone** und liegen auf `home` in einer dritten Reihe unter der
+Abfall-Reihe (y=980, je 490x380 px). Wie alle Fetches laufen sie **nur im
+WLAN-Refresh-Fenster** — nie nachts (`NIGHT`), nie zusätzlich.
+
+**Luftqualität (`AIR_QUALITY=1`)** — Fetch einmal pro UTC-Tag von der
+Open-Meteo-Air-Quality-API (`air-quality-api.open-meteo.com`, plain http, CSV;
+URL aus `LAT`/`LON`/`TIMEZONE` gebaut oder komplett über `AIR_URL` überschrieben).
+Geholt werden `current=european_aqi,pm2_5` und stündlich
+`birch_pollen,grass_pollen,alder_pollen`. Die Kachel zeigt die EAQI-Zahl groß
+mit Bandwort (0–20 „gut", 20–40 „mäßig", 40–60 „erhöht", 60–80 „schlecht",
+80–100 „sehr schlecht", darüber „extrem schlecht"), die PM2,5-Zeile, die
+**Tagesmaxima der Pollen** (nur Typen über 0, maximal die zwei höchsten, damit
+die Zeile in den Rahmen passt) und unten den Datentag („Daten von heute" /
+„Daten vom TT.MM.JJJJ"). Schlägt der Fetch fehl, bleiben die alten Daten mit
+ihrem Tag stehen und es wird am nächsten Tag erneut versucht. Laufzeitdateien:
+`air.csv`, `air.day` (UTC-Tag des letzten Erfolgs), `air.new`.
+
+**NAS-Status (`NAS_URL`)** — Fetch bei **jedem** Refresh von einem plain-http
+Endpunkt im Heimnetz (z. B. ein kleiner Wrapper auf der NAS). Protokoll:
+plain text, **erste Zeile = kurzes Statuswort** (wird groß gezeigt, also kurz
+halten), danach Detailzeilen (angezeigt werden max. zwei). `loop.sh` stellt
+eine `stand,HHMM`-Markierung (UTC des Fetchs) voran; die Fußzeile zeigt die
+lokale Zeit („Stand HH:MM"), nach einem fehlgeschlagenen Fetch
+**„Offline · Stand HH:MM"** mit dem letzten guten Stand. Titel über
+`NAS_LABEL` (Default „NAS"). Laufzeitdateien: `nas.txt`, `nas.new`.
+Erreichbarkeit nur im Heim-WLAN; außer Haus zeigt die Kachel „Offline".
+
+Beide Eingabedateien werden wie `dates.txt`/`muell.ics` per `FILENAME` an
+`render.awk` gebunden (vierte und fünfte Eingabe); jede Zeile endet in `next`,
+damit sie nie in die Wetter-Regeln fällt. Pfade bei Bedarf über `AIR_FILE`,
+`AIR_DAY`, `NAS_FILE` überschreibbar. Eine visuelle Vorschau erzeugt
+`sh preview-fixtures.sh && sh preview-views.sh` (`preview-home-air.html`).
 
 ## Installation und Start
 
@@ -132,6 +173,9 @@ ausdrücklicher Dank.
 - Wetterdaten: **Open-Meteo**, <https://open-meteo.com/>, Daten nach
   **CC BY 4.0**, <https://open-meteo.com/en/licence>. Attribution:
   „Weather data by Open-Meteo.com“.
+- Luftqualität (optionale Kachel): **Open-Meteo Air Quality API**,
+  <https://open-meteo.com/>, Daten nach **CC BY 4.0**. Attribution:
+  „Air quality data by Open-Meteo.com“.
 - ÖPNV: Der optionale Connectivity-Probe verwendet Transitous; eine
   produktive Abfahrtsanzeige ist noch nicht aktiv. Quellen und Bedingungen:
   <https://transitous.org/sources/>. User-Agent und Haltestellen-ID kommen aus

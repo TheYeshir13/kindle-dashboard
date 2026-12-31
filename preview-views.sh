@@ -45,6 +45,13 @@ for PY in python3 python py; do "$PY" -c "" >/dev/null 2>&1 && break; done
 awk -v place=Beispielstadt -v batt=87 -v utc=1800 -v epoch=1793821500 -v view=home -v dates_file="$DATES" -v muell_file="$MUELL" \
     -f "$R" preview-weather.csv "$DATES" "$MUELL" \
     | "$PY" tools/preview.py > preview-home.html
+# Same home view with both optional third-row tiles enabled (synthetic
+# preview-air.csv / preview-nas.txt from preview-fixtures.sh).
+awk -v place=Beispielstadt -v batt=87 -v utc=1800 -v epoch=1793821500 -v view=home -v dates_file="$DATES" -v muell_file="$MUELL" \
+    -v air_file=preview-air.csv -v air_on=1 \
+    -v nas_file=preview-nas.txt -v nas_on=1 -v nas_label=NAS -v nas_stale=0 \
+    -f "$R" preview-weather.csv "$DATES" "$MUELL" preview-air.csv preview-nas.txt \
+    | "$PY" tools/preview.py > preview-home-air.html
 awk -v place=Beispielstadt -v batt=87 -v utc=1800 -v epoch=1793821500 -v view=muell -v mw=0 -v dates_file="$DATES" -v muell_file="$MUELL" \
     -f "$R" preview-weather.csv "$DATES" "$MUELL" \
     | "$PY" tools/preview.py > preview-muell.html
@@ -57,4 +64,4 @@ awk -v place=Beispielstadt -v batt=87 -v utc=1800 -v epoch=1793821500 -v view=10
 printf '' | awk -v place=Beispielstadt -v batt=87 -v epoch=1793821500 -v view=home -v dates_file="$DATES" \
     -f "$R" - "$DATES" \
     | "$PY" tools/preview.py > preview-empty.html
-echo "wrote preview-home.html preview-muell.html preview-today.html preview-10d.html preview-empty.html"
+echo "wrote preview-home.html preview-home-air.html preview-muell.html preview-today.html preview-10d.html preview-empty.html"
