@@ -9,7 +9,9 @@
 # would come out the same.
 #
 # Views: "home" (start overview: weather tile, date tile with holiday line and
-# compact countdown tile) is the default and the only view that suspends; tapping
+# compact countdown tile) is the default and the only view that suspends; below
+# the waste row an optional third row holds the config-gated air-quality tile
+# (AIR_QUALITY=1) and NAS status tile (NAS_URL), both without tap zones. Tapping
 # the weather tile opens "today" (navigation row with a "‹ Übersicht" back link
 # and the Heute/10 Tage tabs, one full-width weather tile with all details inside,
 # two hourly rows); "10d" is the 10-day detail view; tapping the waste tile opens
@@ -48,6 +50,14 @@ COUNTDOWN_TILE="36 640 490 320"  # home: compact countdown tile as x y w h; a ta
 WASTE_TILE="546 640 490 320"    # home: waste tile as x y w h; a tap inside opens the
                             # month-page waste detail view "muell"
                             # (must match MX/MY/MW/MH in render.awk)
+AIR_QUALITY=0               # 1 = optional air-quality tile on home (third row left):
+                            # Open-Meteo air-quality API, plain http, fetched once
+                            # per UTC day inside the Wi-Fi refresh window
+NAS_URL=""                  # optional NAS status tile on home (third row right):
+                            # plain-http LAN endpoint returning plain text (first
+                            # line = short state word, then detail lines), fetched
+                            # every refresh. Empty = no tile.
+NAS_LABEL="NAS"             # title of the NAS tile
 FONT=""                     # leave empty to pick a Kindle system font automatically
 FONT_BOLD=""
 GREY=BLACK                  # colour of secondary text: BLACK, or a grey from GRAY1 (darkest) to GRAYE
@@ -64,6 +74,9 @@ if [ -f "$CONFIG" ]; then
 fi
 DATES_FILE=${DATES_FILE:-$LOCAL_DIR/dates.txt}
 MUELL_FILE=${MUELL_FILE:-$LOCAL_DIR/muell.ics}
+AIR_FILE=${AIR_FILE:-$DIR/air.csv}
+AIR_DAY=${AIR_DAY:-$DIR/air.day}
+NAS_FILE=${NAS_FILE:-$DIR/nas.txt}
 FBINK="$DIR/bin/fbink"
 # Plain http on purpose: the Kindle's old TLS stack may not manage modern https.
 # config.local.sh may supply the complete URL; otherwise build it from the location.
@@ -71,6 +84,19 @@ if [ -z "${OPEN_METEO_URL:-}" ]; then
     OPEN_METEO_URL="http://api.open-meteo.com/v1/forecast?latitude=$LAT&longitude=$LON&timezone=$TIMEZONE&forecast_days=10&format=csv&current=temperature_2m,weather_code,relative_humidity_2m,is_day,apparent_temperature,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max,sunshine_duration"
 fi
 URL=$OPEN_METEO_URL
+
+# Optional air-quality fetch (config AIR_QUALITY=1): same API family as the
+# weather, plain http, CSV. Built from the location unless AIR_URL is given.
+air_on=0
+if [ "$AIR_QUALITY" = 1 ]; then
+    air_on=1
+    if [ -z "${AIR_URL:-}" ]; then
+        AIR_URL="http://air-quality-api.open-meteo.com/v1/air-quality?latitude=$LAT&longitude=$LON&timezone=$TIMEZONE&format=csv&current=european_aqi,pm2_5&hourly=birch_pollen,grass_pollen,alder_pollen&forecast_days=2"
+    fi
+fi
+# Optional NAS status fetch (config NAS_URL): tiny plain-text LAN reply.
+nas_on=0
+if [ -n "$NAS_URL" ]; then nas_on=1; fi
 
 # Create an optional input without ever truncating an existing path. Only
 # readable regular files and the explicit /dev/null fallback are accepted.
@@ -105,8 +131,42 @@ prepare_input() {
     return 1
 }
 
+# $1 = output file, $2 = URL (default: the weather URL $URL)
 fetch() {
-    curl -s -f -m 15 -o "$1" "$URL" 2>/dev/null || wget -q -T 15 -O "$1" "$URL"
+    curl -s -f -m 15 -o "$1" "${2:-$URL}" 2>/dev/null || wget -q -T 15 -O "$1" "${2:-$URL}"
+}
+
+# Air quality: once per UTC day, called from refresh() inside the Wi-Fi window.
+# The marker file holds the UTC day of the last successful fetch; a failed
+# fetch keeps the previous data (the tile shows its day) and retries tomorrow.
+fetch_air() {
+    airday=$(date -u +%Y-%m-%d)
+    [ "$(cat "$AIR_DAY" 2>/dev/null)" = "$airday" ] && return 0
+    if fetch "$AIR_FILE.new" "$AIR_URL" \
+        && grep -q '^time,european_aqi' "$AIR_FILE.new" \
+        && grep -q '^[0-9][0-9][0-9][0-9]-' "$AIR_FILE.new"; then
+        mv "$AIR_FILE.new" "$AIR_FILE"
+        echo "$airday" > "$AIR_DAY"
+        echo "$(date) air quality refreshed"
+    else
+        rm -f "$AIR_FILE.new"
+        echo "$(date) air quality fetch failed"
+    fi
+}
+
+# NAS status: every refresh (tiny LAN reply). A "stand,HHMM" marker (UTC of the
+# fetch) is prepended so the tile can show the data's age; on failure the
+# previous file stays and nas_stale marks it offline.
+fetch_nas() {
+    if fetch "$NAS_FILE.new" "$NAS_URL" && [ -s "$NAS_FILE.new" ]; then
+        { echo "stand,$(date -u +%H%M)"; cat "$NAS_FILE.new"; } > "$NAS_FILE"
+        nas_stale=0
+        echo "$(date) NAS status refreshed"
+    else
+        rm -f "$NAS_FILE.new"
+        nas_stale=1
+        echo "$(date) NAS status fetch failed"
+    fi
 }
 
 pick_font() {  # first /usr/java/lib/fonts TTF matching one of the patterns, in order
@@ -239,6 +299,9 @@ refresh() {
         [ $(($(date +%s) - t0)) -ge "$WIFI_WAIT" ] && { echo "$(date) fetch failed for $WIFI_WAIT s"; break; }
         sleep 5
     done
+    # Optional fetches ride along in the same Wi-Fi window (battery rule).
+    [ "$air_on" = 1 ] && fetch_air
+    [ "$nas_on" = 1 ] && fetch_nas
     wifi 0
     [ -f "$DIR/weather.csv" ] || : > "$DIR/weather.csv"
     batt=$(lipc-get-prop com.lab126.powerd battLevel 2>/dev/null)
@@ -272,7 +335,7 @@ next_midnight() {
 suspend_until() {
     left=$(($1 - $(date +%s)))
     [ "$left" -gt 10 ] || { sleep 1; return; }  # too close to bother: don't spin the loop
-    for a in "$RTC"/rtc*/wakealarm; do echo 0 > "$a" && echo "+$left" > "$a"; done
+    for a in "$RTC"/rtc*/wakealarm; do [ -e "$a" ] || continue; echo 0 > "$a" && echo "+$left" > "$a"; done
     sync
     t0=$(date +%s)
     if echo mem > "$POWER_STATE" && [ $(($(date +%s) - t0)) -ge 3 ]; then
@@ -292,10 +355,13 @@ suspend_until() {
 # Awake, it checks for taps every second; once idle on home it sleeps until the
 # next refresh. The watcher only reports raw tap positions; this loop maps them
 # to actions for the current view.
-view=home; cd=0; mw=0; touched=$(date +%s); due=0; midnight=0; stale=0; good_utc=""; fails=0
+view=home; cd=0; mw=0; touched=$(date +%s); due=0; midnight=0; stale=0; good_utc=""; fails=0; nas_stale=0
 # Optional inputs get a deliberate empty fallback instead of an unchecked error.
 if ! prepare_input "$DATES_FILE"; then DATES_FILE=/dev/null; fi
 if ! prepare_input "$MUELL_FILE"; then MUELL_FILE=/dev/null; fi
+# Fetched inputs must exist before the first render (awk needs its inputs).
+[ -f "$AIR_FILE" ] || : > "$AIR_FILE"
+[ -f "$NAS_FILE" ] || : > "$NAS_FILE"
 rm -f "$DIR/tap" "$DIR/screen.key"  # no screen.key: the first draw always happens
 # Keep powerd from blanking the screen or suspending on its own timer while we are awake.
 lipc-set-prop com.lab126.powerd preventScreenSaver 1
@@ -395,7 +461,9 @@ while :; do
         t0=$(date +%s)
         awk -v place="$PLACE" -v stale="$stale" -v utc="$good_utc" -v view="$view" -v cd="$cd" -v mw="$mw" -v batt="$batt" \
             -v epoch="$(date +%s)" -v dates_file="$DATES_FILE" -v muell_file="$MUELL_FILE" \
-            -f "$DIR/render.awk" "$DIR/weather.csv" "$DATES_FILE" "$MUELL_FILE" > "$DIR/screen.new"
+            -v air_file="$AIR_FILE" -v air_on="$air_on" \
+            -v nas_file="$NAS_FILE" -v nas_on="$nas_on" -v nas_stale="$nas_stale" -v nas_label="$NAS_LABEL" \
+            -f "$DIR/render.awk" "$DIR/weather.csv" "$DATES_FILE" "$MUELL_FILE" "$AIR_FILE" "$NAS_FILE" > "$DIR/screen.new"
         # A full e-ink redraw costs battery: skip it when the screen would come out the
         # same (the "Aktualisiert" time alone doesn't count; the view always does).
         key="$view

@@ -13,6 +13,11 @@ muell.ics
 extensions/dashboard/local/
 weather.csv
 weather.new
+air.csv
+air.new
+air.day
+nas.txt
+nas.new
 
 # Runtime state and logs
 *.log
@@ -38,7 +43,8 @@ PROBE-OEPNV.txt
 # Generated host-side previews and fixtures
 preview*.html
 preview*.png
-preview-weather.csv
+preview-*.csv
+preview-*.txt
 
 # Host-side snapshots/work directories
 kindle-root/

@@ -9,4 +9,25 @@ awk 'BEGIN { for (h = 0; h < 96; h++) printf "2026-11-%02dT%02d:00,-3.6,999,,%d\
 printf '\ntime,weather_code (wmo code),temperature_2m_max (C),temperature_2m_min (C),precipitation_probability_max (%%),precipitation_sum (mm),sunrise (iso8601),sunset (iso8601),uv_index_max (),sunshine_duration (s)\n' >> preview-weather.csv
 printf '2026-11-04,3,9.0,2.0,40,0.3,2026-11-04T06:45,2026-11-04T16:31,2.4,28800\n2026-11-05,0,11.0,3.0,0,0.0,,,0.8,15000\n' >> preview-weather.csv
 awk 'BEGIN { for (d = 6; d <= 13; d++) printf "2026-11-%02d,63,12.0,5.0,37,16.2,,,1.5,20000\n", d }' >> preview-weather.csv
-echo "fixtures written: preview-weather.csv $(wc -l < preview-weather.csv) lines"
+# Synthetic air-quality CSV (Open-Meteo air-quality API shape: meta, current,
+# hourly pollen) and NAS status file (loop.sh "stand," marker + endpoint
+# text) for the optional third-row home tiles.
+cat > preview-air.csv <<'EOF'
+latitude,longitude,elevation,utc_offset_seconds,timezone,timezone_abbreviation
+49.0,10.0,181.0,3600,Europe/Berlin,GMT+1
+
+time,european_aqi (EAQI),pm2_5 (μg/m³)
+2026-11-04T20:00,20,3.7
+
+time,birch_pollen (grains/m³),grass_pollen (grains/m³),alder_pollen (grains/m³)
+2026-11-04T00:00,0.0,0.0,0.0
+2026-11-04T12:00,12.4,7.7,3.2
+2026-11-04T13:00,8.1,2.0,1.0
+EOF
+cat > preview-nas.txt <<'EOF'
+stand,1800
+ok
+temp=41
+uptime=14d
+EOF
+echo "fixtures written: preview-weather.csv $(wc -l < preview-weather.csv) lines, preview-air.csv, preview-nas.txt"
