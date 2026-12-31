@@ -139,6 +139,7 @@ denselben Lock, damit sie sich nicht überschneiden.
 ## Entwicklung
 
 ```sh
+sh tools/check-all.sh          # komplette Host-Suite in einem Kommando
 sh extensions/dashboard/check.sh
 sh extensions/dashboard/check-busybox.sh
 sh -n extensions/dashboard/probe-oepnv.sh

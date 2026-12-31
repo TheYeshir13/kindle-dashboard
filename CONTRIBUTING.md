@@ -6,6 +6,14 @@ sonstigen privaten Daten committen.
 
 ## Prüfung
 
+Die komplette Host-Suite läuft in einem Kommando:
+
+```sh
+sh tools/check-all.sh
+```
+
+Die einzelnen Schritte (wie check-all.sh sie ausführt):
+
 ```sh
 sh extensions/dashboard/check.sh
 sh extensions/dashboard/check-busybox.sh
