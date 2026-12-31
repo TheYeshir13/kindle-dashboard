@@ -1,5 +1,5 @@
 #requires -Version 5.1
-# kindle-install.ps1 - Generic Windows deploy watcher for the public Kindle dashboard export.
+# kindle-install.ps1 - Generic Windows deploy watcher for the active Kindle dashboard code.
 #
 # Waits for a drive that contains the marker file
 #     extensions/dashboard/loop.sh
@@ -12,13 +12,13 @@
 # overlays are explicit opt-ins only:
 #   -Config <file>  -> extensions/dashboard/config.local.sh
 #   -Dates/-Muell   -> extensions/dashboard/local/dates.txt / .../local/muell.ics
-#                      (sources: repo-local ignored extensions/dashboard/dates.txt
-#                      resp. muell.ics; backups as '<target>.bak' next to the target)
+#                      (sources: repo-local files or -ConfigRepo; backups as
+#                      '<target>.bak' next to the target)
 #
 # Usage:
 #   powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-install.ps1 `
 #       [-Minutes 30] [-Work 'C:\kindle-dashboard-work'] [-Repo '<path>'] `
-#       [-Config '<file>'] [-Dates] [-Muell]
+#       [-Config '<file>' | -ConfigRepo '<path>'] [-Dates] [-Muell] [-OepnvProbe]
 #
 # Exit codes:
 #   0  all files copied and byte-verified (identical overlays skipped)
@@ -40,9 +40,13 @@ param(
 
     [string]$Config = '',
 
+    [string]$ConfigRepo = '',
+
     [switch]$Dates,
 
-    [switch]$Muell
+    [switch]$Muell,
+
+    [switch]$OepnvProbe
 )
 
 
@@ -222,23 +226,35 @@ function Get-DeployJobs {
     param(
         [Parameter(Mandatory = $true)][string]$RepoRoot,
         [string]$ConfigSource = '',
+        [string]$ConfigRepoRoot = '',
         [bool]$IncludeDates = $false,
-        [bool]$IncludeMuell = $false
+        [bool]$IncludeMuell = $false,
+        [bool]$OepnvProbe = $false
     )
 
     $jobs = New-Object -TypeName 'System.Collections.Generic.List[object]'
     $missing = New-Object -TypeName 'System.Collections.Generic.List[string]'
 
     # Default public jobs: source (repo-relative) -> destination (drive-relative)
-    $defaultJobs = @(
-        @{ Src = 'extensions/dashboard/loop.sh';           Dst = 'extensions/dashboard/loop.sh';           Bin = $false },
-        @{ Src = 'extensions/dashboard/render.awk';        Dst = 'extensions/dashboard/render.awk';        Bin = $false },
-        @{ Src = 'extensions/dashboard/stop.sh';           Dst = 'extensions/dashboard/stop.sh';           Bin = $false },
-        @{ Src = 'extensions/dashboard/config.example.sh'; Dst = 'extensions/dashboard/config.example.sh'; Bin = $false },
-        @{ Src = 'extensions/dashboard/dates.example.txt'; Dst = 'extensions/dashboard/dates.example.txt'; Bin = $false },
-        @{ Src = 'extensions/dashboard/muell.example.ics'; Dst = 'extensions/dashboard/muell.example.ics'; Bin = $false },
-        @{ Src = 'tools/RUNME.sh';                         Dst = 'RUNME.sh';                               Bin = $false }
-    )
+    if ($OepnvProbe) {
+        $defaultJobs = @(
+            @{ Src = 'tools/RUNME.sh';                       Dst = 'RUNME.sh';                             Bin = $false },
+            @{ Src = 'extensions/dashboard/probe-oepnv.sh'; Dst = 'extensions/dashboard/probe-oepnv.sh'; Bin = $false },
+            @{ Src = 'tools/OEPNV-PROBE';                   Dst = 'OEPNV-PROBE';                         Bin = $false }
+        )
+    }
+    else {
+        $defaultJobs = @(
+            @{ Src = 'extensions/dashboard/loop.sh';           Dst = 'extensions/dashboard/loop.sh';           Bin = $false },
+            @{ Src = 'extensions/dashboard/render.awk';        Dst = 'extensions/dashboard/render.awk';        Bin = $false },
+            @{ Src = 'extensions/dashboard/stop.sh';           Dst = 'extensions/dashboard/stop.sh';           Bin = $false },
+            @{ Src = 'extensions/dashboard/probe-oepnv.sh';    Dst = 'extensions/dashboard/probe-oepnv.sh';    Bin = $false },
+            @{ Src = 'extensions/dashboard/config.example.sh'; Dst = 'extensions/dashboard/config.example.sh'; Bin = $false },
+            @{ Src = 'extensions/dashboard/dates.example.txt'; Dst = 'extensions/dashboard/dates.example.txt'; Bin = $false },
+            @{ Src = 'extensions/dashboard/muell.example.ics'; Dst = 'extensions/dashboard/muell.example.ics'; Bin = $false },
+            @{ Src = 'tools/RUNME.sh';                         Dst = 'RUNME.sh';                               Bin = $false }
+        )
+    }
 
     foreach ($j in $defaultJobs) {
         $srcFull = Join-Path $RepoRoot ($j.Src -replace '/', '\')
@@ -255,24 +271,30 @@ function Get-DeployJobs {
         }
     }
 
-    # Public icons (binary), top level of extensions/dashboard/icons only
-    $iconsDir = Join-Path $RepoRoot 'extensions\dashboard\icons'
-    $iconFiles = @()
-    if (Test-Path -LiteralPath $iconsDir -PathType Container) {
-        $iconFiles = @(Get-ChildItem -LiteralPath $iconsDir -Filter '*.png' -File | Sort-Object -Property Name)
-    }
-    if ($iconFiles.Count -eq 0) {
-        [void]$missing.Add('extensions/dashboard/icons/*.png')
-    }
-    else {
-        foreach ($f in $iconFiles) {
-            [void]$jobs.Add([PSCustomObject]@{
-                SourceFull          = $f.FullName
-                DestinationRelative = 'extensions/dashboard/icons/' + $f.Name
-                Binary              = $true
-                Overlay             = $false
-            })
+    if (-not $OepnvProbe) {
+        $iconsDir = Join-Path $RepoRoot 'extensions\dashboard\icons'
+        $iconFiles = @()
+        if (Test-Path -LiteralPath $iconsDir -PathType Container) {
+            $iconFiles = @(Get-ChildItem -LiteralPath $iconsDir -Filter '*.png' -File | Sort-Object -Property Name)
         }
+        if ($iconFiles.Count -eq 0) {
+            [void]$missing.Add('extensions/dashboard/icons/*.png')
+        }
+        else {
+            foreach ($f in $iconFiles) {
+                [void]$jobs.Add([PSCustomObject]@{
+                    SourceFull          = $f.FullName
+                    DestinationRelative = 'extensions/dashboard/icons/' + $f.Name
+                    Binary              = $true
+                    Overlay             = $false
+                })
+            }
+        }
+    }
+
+    $overlayRoot = $RepoRoot
+    if (-not [string]::IsNullOrWhiteSpace($ConfigRepoRoot)) {
+        $overlayRoot = $ConfigRepoRoot
     }
 
     # Optional private overlays (explicit opt-in only, never by default)
@@ -290,8 +312,8 @@ function Get-DeployJobs {
         }
     }
     if ($IncludeDates) {
-        # Source: repo-local ignored file; target: default DATES_FILE path on the drive
-        $srcFull = Join-Path $RepoRoot 'extensions\dashboard\dates.txt'
+        # Source: overlay root; target: default DATES_FILE path on the drive
+        $srcFull = Join-Path $overlayRoot 'extensions\dashboard\dates.txt'
         if (Test-Path -LiteralPath $srcFull -PathType Leaf) {
             [void]$jobs.Add([PSCustomObject]@{
                 SourceFull          = $srcFull
@@ -301,12 +323,12 @@ function Get-DeployJobs {
             })
         }
         else {
-            [void]$missing.Add('extensions/dashboard/dates.txt (repo-local source needed for -Dates)')
+            [void]$missing.Add('extensions/dashboard/dates.txt (source needed for -Dates in repo or -ConfigRepo)')
         }
     }
     if ($IncludeMuell) {
-        # Source: repo-local ignored file; target: default MUELL_FILE path on the drive
-        $srcFull = Join-Path $RepoRoot 'extensions\dashboard\muell.ics'
+        # Source: overlay root; target: default MUELL_FILE path on the drive
+        $srcFull = Join-Path $overlayRoot 'extensions\dashboard\muell.ics'
         if (Test-Path -LiteralPath $srcFull -PathType Leaf) {
             [void]$jobs.Add([PSCustomObject]@{
                 SourceFull          = $srcFull
@@ -316,7 +338,7 @@ function Get-DeployJobs {
             })
         }
         else {
-            [void]$missing.Add('extensions/dashboard/muell.ics (repo-local source needed for -Muell)')
+            [void]$missing.Add('extensions/dashboard/muell.ics (source needed for -Muell in repo or -ConfigRepo)')
         }
     }
 
@@ -392,8 +414,10 @@ function Start-KindleInstall {
         [string]$Work = 'C:\kindle-dashboard-work',
         [string]$Repo = '',
         [string]$Config = '',
+        [string]$ConfigRepo = '',
         [bool]$IncludeDates = $false,
         [bool]$IncludeMuell = $false,
+        [bool]$OepnvProbe = $false,
         [string]$MarkerRelative = 'extensions/dashboard/loop.sh',
         [int]$PollSeconds = 3
     )
@@ -407,7 +431,7 @@ function Start-KindleInstall {
     }
     catch {
         Write-Log "Repository root not found: $Repo" 'ERROR'
-        Write-Log 'Set -Repo (or -Work) to the local public export.' 'ERROR'
+        Write-Log 'Set -Repo (or -Work) to the local active code repository.' 'ERROR'
         return 2
     }
     if (-not (Test-Path -LiteralPath $RepoRoot -PathType Container)) {
@@ -415,7 +439,23 @@ function Start-KindleInstall {
         return 2
     }
 
-    # --- resolve optional -Config source ------------------------------------
+    # --- resolve optional private config sources -----------------------------
+    $configRepoRoot = ''
+    if (-not [string]::IsNullOrWhiteSpace($ConfigRepo)) {
+        try {
+            $configRepoRoot = (Resolve-Path -LiteralPath $ConfigRepo -ErrorAction Stop).Path
+        }
+        catch {
+            Write-Log "Config repository root not found: $ConfigRepo" 'ERROR'
+            return 2
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($configRepoRoot) -and
+        -not (Test-Path -LiteralPath $configRepoRoot -PathType Container)) {
+        Write-Log "Config repository root is not a directory: $configRepoRoot" 'ERROR'
+        return 2
+    }
+
     $configSource = ''
     if (-not [string]::IsNullOrWhiteSpace($Config)) {
         try {
@@ -425,10 +465,14 @@ function Start-KindleInstall {
             $configSource = $Config
         }
     }
+    elseif (-not [string]::IsNullOrWhiteSpace($configRepoRoot)) {
+        $configSource = Join-Path $configRepoRoot 'extensions\dashboard\config.local.sh'
+    }
 
     # --- build job list and validate sources --------------------------------
     $build = Get-DeployJobs -RepoRoot $RepoRoot -ConfigSource $configSource `
-        -IncludeDates $IncludeDates -IncludeMuell $IncludeMuell
+        -ConfigRepoRoot $configRepoRoot -IncludeDates $IncludeDates `
+        -IncludeMuell $IncludeMuell -OepnvProbe $OepnvProbe
     if ($build.Missing.Count -gt 0) {
         foreach ($m in $build.Missing) {
             Write-Log "Missing source: $m" 'ERROR'
@@ -439,6 +483,8 @@ function Start-KindleInstall {
     $jobs = @($build.Jobs)
 
     Write-Log "Repository: $RepoRoot"
+    if ($OepnvProbe) { Write-Log 'Mode: one-shot OEPNV connectivity probe' }
+    if ($configRepoRoot) { Write-Log "Config repository: $configRepoRoot" }
     Write-Log ("{0} file(s) to deploy." -f $jobs.Count)
     if ($IncludeDates) { Write-Log 'Opt-in overlay: extensions/dashboard/dates.txt -> extensions/dashboard/local/dates.txt' }
     if ($IncludeMuell) { Write-Log 'Opt-in overlay: extensions/dashboard/muell.ics -> extensions/dashboard/local/muell.ics' }
@@ -544,8 +590,9 @@ function Start-KindleInstall {
 
 # --- entry point -------------------------------------------------------------
 try {
-    $exitCode = Start-KindleInstall -Minutes $Minutes -Work $Work -Repo $Repo -Config $Config `
-        -IncludeDates $Dates.IsPresent -IncludeMuell $Muell.IsPresent
+    $exitCode = Start-KindleInstall -Minutes $Minutes -Work $Work -Repo $Repo `
+        -Config $Config -ConfigRepo $ConfigRepo -IncludeDates $Dates.IsPresent `
+        -IncludeMuell $Muell.IsPresent -OepnvProbe $OepnvProbe.IsPresent
 }
 catch {
     Write-Log ("Unexpected error: {0}" -f $_.Exception.Message) 'ERROR'

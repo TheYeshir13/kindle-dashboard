@@ -11,6 +11,7 @@ sh extensions/dashboard/check.sh
 sh extensions/dashboard/check-busybox.sh
 sh -n extensions/dashboard/loop.sh
 sh -n extensions/dashboard/stop.sh
+sh -n extensions/dashboard/probe-oepnv.sh
 sh -n tools/RUNME.sh
 sh tools/test_runme.sh
 sh preview-fixtures.sh

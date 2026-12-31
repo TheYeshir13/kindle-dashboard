@@ -25,6 +25,10 @@ pin config.example.sh 'PLACE="Beispielstadt"'
 pin config.example.sh 'OPEN_METEO_URL='
 pin config.example.sh '# DATES_FILE="$LOCAL_DIR/dates.txt"'
 pin config.example.sh '# MUELL_FILE="$LOCAL_DIR/muell.ics"'
+pin config.example.sh '# OEPNV_STOP_ID="de-DELFI_de:example:123"'
+pin probe-oepnv.sh 'CONFIG=${DASH_CONFIG:-$DIR/config.local.sh}'
+pin probe-oepnv.sh 'STOP_ID=${OEPNV_STOP_ID:-}'
+pin probe-oepnv.sh 'log "result=config_missing"'
 
 TMP=$(mktemp -d) || exit 1
 trap 'rm -rf "$TMP"' 0 1 2 3 15

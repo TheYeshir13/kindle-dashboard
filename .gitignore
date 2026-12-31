@@ -28,6 +28,9 @@ probe.txt
 fbink-info.txt
 powerd.txt
 DASHBOARD-START.lock
+OEPNV-PROBE.lock
+PROBE-OEPNV.txt
+/OEPNV-PROBE
 *.install-tmp
 *.deploy-tmp
 

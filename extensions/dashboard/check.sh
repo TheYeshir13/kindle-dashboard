@@ -480,6 +480,6 @@ printf '%s\n' "$home" "$today" "$week" "$dates" "$cd1" "$cd2" "$easter" "$christ
 # Optional local configuration and input fallback: isolated host test.
 sh ./check-config.sh || fail=1
 
-# Normal launcher: stubbed host test, no network/device.
+# Normal launcher and optional OEPNV probe: stubbed host tests, no network/device.
 sh ../../tools/test_runme.sh || fail=1
 [ $fail = 0 ] && echo ok || { printf '%s\n' "$home" "$today" "$week"; exit 1; }

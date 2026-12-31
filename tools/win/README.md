@@ -1,102 +1,104 @@
 # Kindle-Dashboard unter Windows bereitstellen (`tools/win`)
 
 `kindle-install.ps1` ist ein generischer Deploy-Watcher für Windows
-(PowerShell 5.1 oder neuer). Er wartet auf ein Laufwerk (z. B. einen per USB
-angeschlossenen Kindle), das die Markierungsdatei `extensions/dashboard/loop.sh`
-enthält, und kopiert dann die öffentlichen Dashboard-Dateien aus diesem
-Repository auf das Laufwerk. `menu.json` wird bewusst **nicht** als Marker
-verwendet, da es nicht zum öffentlichen Export gehört.
+(PowerShell 5.1 oder neuer). Er wartet auf ein Laufwerk mit der Markierungsdatei
+`extensions/dashboard/loop.sh` und kopiert dann Dateien aus diesem Repository
+auf das Laufwerk. Private Config, Termine und Kalender bleiben außerhalb dieses
+Repositorys und werden nur über ausdrückliche Overlays übergeben.
 
 ## Voraussetzungen
 
 - Windows mit PowerShell 5.1+.
 - Dieses Repository lokal ausgecheckt (Standard: `C:\kindle-dashboard-work\kindle-dashboard`,
   änderbar über `-Work` bzw. `-Repo`).
-- Auf dem Gerät muss **FBInk extern installiert** sein. FBInk ist nicht Teil des
-  öffentlichen Exports und wird vom Skript nicht mitinstalliert.
+- Auf dem Gerät muss **FBInk extern installiert** sein. FBInk ist nicht Teil
+  dieses Repositorys und wird vom Skript nicht mitinstalliert.
 - Das Ziellaufwerk muss den Marker `extensions/dashboard/loop.sh` bereits
-  enthalten (z. B. aus einer früheren Installation oder einer einmaligen
-  manuellen Erstkopie des öffentlichen Exports).
+  enthalten, beispielsweise aus einer früheren Installation oder einer
+  einmaligen manuellen Erstkopie.
 
 ## Ablauf: erst Watcher, dann USB
 
-1. **Dashboard auf dem Gerät beenden** (z. B. über `stop.sh` bzw. das Menü),
-   bevor das USB-Kabel angeschlossen wird.
-2. Watcher starten:
+1. **Dashboard auf dem Gerät beenden**, bevor das USB-Kabel angeschlossen wird.
+2. Watcher starten, zum Beispiel:
    ```powershell
    powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-install.ps1
    ```
-3. **Erst danach** das Gerät per USB anschließen. Der Watcher prüft alle
-   bereiten Laufwerke auf den Marker und deployiert, sobald er gefunden wird.
-   Findet er **mehrere** passende Laufwerke oder meldet der Laufwerk-Scan
-   **Fehler** (Enumeration oder Inspektion eines Datenträgers), bricht er
-   vor dem ersten Kopiervorgang mit Exit-Code 5 ab (fail closed); die
-   Scanfehler werden einzeln protokolliert.
+3. **Erst danach** das Gerät per USB anschließen. Mehrere passende Laufwerke
+   oder Fehler bei der Laufwerksprüfung führen vor dem ersten Kopiervorgang
+   zum Abbruch (fail closed).
 4. Nach `Deploy complete` das Laufwerk über **„Hardware sicher entfernen“**
    auswerfen. Das Skript wirft nicht automatisch aus.
-5. Start auf dem Gerät z. B. durch Eingabe von `;log runme` in der Suchleiste
-   (Debug-Kommando der jeweiligen Kindle-Hack-Umgebung). `RUNME.sh` liegt
-   dafür im Wurzelverzeichnis des Laufwerks.
-
-Nach dem Deploy (oder bei Timeout) beendet sich der Watcher mit dem
-entsprechenden Exit-Code; für ein weiteres Gerät einfach erneut starten.
+5. Start auf dem Gerät durch Eingabe von `;log runme` in der Kindle-Suche.
 
 ## Parameter
 
 | Parameter | Standard | Bedeutung |
 | --- | --- | --- |
-| `-Minutes` | `30` | Maximale Wartezeit in Minuten auf das Laufwerk; `0` = einmalig prüfen ohne Warten. |
-| `-Work` | `C:\kindle-dashboard-work` | Basisverzeichnis; daraus ergibt sich das Standard-Repo `<Work>\kindle-dashboard`. |
-| `-Repo` | `''` | Expliziter Repo-Pfad (überschreibt den Standard aus `-Work`). |
-| `-Config` | `''` | Optionales Overlay: eine explizit angegebene Datei wird als `extensions/dashboard/config.local.sh` auf das Laufwerk kopiert. |
-| `-Dates` | aus | Opt-in: die lokale, ignorierte `extensions/dashboard/dates.txt` aus dem Repo nach `extensions/dashboard/local/dates.txt` auf das Laufwerk kopieren (Standardpfad von `DATES_FILE`). |
-| `-Muell` | aus | Opt-in: die lokale, ignorierte `extensions/dashboard/muell.ics` aus dem Repo nach `extensions/dashboard/local/muell.ics` auf das Laufwerk kopieren (Standardpfad von `MUELL_FILE`). |
+| `-Minutes` | `30` | Maximale Wartezeit in Minuten; `0` = einmalig prüfen. |
+| `-Work` | `C:\kindle-dashboard-work` | Basisverzeichnis; daraus ergibt sich `<Work>\kindle-dashboard`. |
+| `-Repo` | `''` | Expliziter Pfad zum öffentlichen Code-Repo. |
+| `-Config` | `''` | Einzelne Config-Datei, die als `extensions/dashboard/config.local.sh` kopiert wird. |
+| `-ConfigRepo` | `''` | Privates Config-Repo. Die Config kommt aus `<ConfigRepo>\extensions\dashboard\config.local.sh`; `-Dates` und `-Muell` lesen ihre Quellen ebenfalls von dort. |
+| `-Dates` | aus | Opt-in: `extensions/dashboard/dates.txt` nach `extensions/dashboard/local/dates.txt` kopieren. |
+| `-Muell` | aus | Opt-in: `extensions/dashboard/muell.ics` nach `extensions/dashboard/local/muell.ics` kopieren. |
+| `-OepnvProbe` | aus | Statt des Normal-Deploys nur `RUNME.sh`, `probe-oepnv.sh` und den One-shot-Marker `OEPNV-PROBE` kopieren. Config-Overlays bleiben möglich. |
 
 Beispiele:
 
 ```powershell
-# Bis zu 60 Minuten auf das Laufwerk warten
+# Öffentlichen Code ohne private Overlays deployen
 powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-install.ps1 -Minutes 60
 
-# Einmalig prüfen und private Overlays explizit mitgeben
+# Code plus Config aus einem separaten privaten Config-Repo;
+# Termine und Kalender bleiben zusätzliche ausdrückliche Opt-ins
 powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-install.ps1 -Minutes 0 `
-    -Config C:\pfad\zu\meiner\config.local.sh -Dates -Muell
+    -Repo C:\kindle-dashboard-work\kindle-dashboard `
+    -ConfigRepo C:\kindle-config -Dates -Muell
+
+# Nur den einmaligen ÖPNV-Connectivity-Probe vorbereiten
+powershell.exe -ExecutionPolicy Bypass -File tools\win\kindle-install.ps1 -Minutes 0 `
+    -Repo C:\kindle-dashboard-work\kindle-dashboard `
+    -ConfigRepo C:\kindle-config -OepnvProbe
 ```
 
-**Abweichende Pfade:** Wer `DATES_FILE` bzw. `MUELL_FILE` in der eigenen
-`config.local.sh` auf benutzerdefinierte Pfade setzt, muss die betroffenen
-Overlay-Dateien **manuell** an diese Pfade kopieren. Der Watcher kennt nur die
-Standardpfade `extensions/dashboard/local/dates.txt` und
-`extensions/dashboard/local/muell.ics` (und legt die `.bak`-Sicherungen dort
-an).
+`-Config` hat Vorrang vor der Config aus `-ConfigRepo`. Wer `DATES_FILE` oder
+`MUELL_FILE` auf eigene Pfade setzt, muss diese Overlays manuell an die
+abweichenden Ziele kopieren; der Watcher kennt nur die Standardpfade unter
+`extensions/dashboard/local/`.
 
-## Was kopiert wird (Positivliste)
+## Was kopiert wird
 
-- `extensions/dashboard/loop.sh`, `render.awk`, `stop.sh`, `config.example.sh`,
-  `dates.example.txt`, `muell.example.ics`
+Normal-Deploy (Positivliste):
+
+- `extensions/dashboard/loop.sh`, `render.awk`, `stop.sh`, `probe-oepnv.sh`,
+  `config.example.sh`, `dates.example.txt`, `muell.example.ics`
 - `tools/RUNME.sh` → `RUNME.sh` im Wurzelverzeichnis des Laufwerks
 - `extensions/dashboard/icons/*.png` (binär, unverändert)
 
-Textdateien werden nach **LF** konvertiert (CRLF/CR → LF) und **ohne BOM**
-geschrieben; PNGs werden binär 1:1 kopiert. Jede Datei wird zunächst als
-`<datei>.install-tmp` **neben der Zieldatei auf dem Laufwerk** geschrieben, mit
-`Copy-Item` über die Zieldatei kopiert, per SHA-256 verifiziert (Temp gegen
-Ziel) und anschließend wieder gelöscht.
+Probe-Deploy (`-OepnvProbe`):
+
+- `tools/RUNME.sh` → `RUNME.sh`
+- `extensions/dashboard/probe-oepnv.sh`
+- `tools/OEPNV-PROBE` → `OEPNV-PROBE` im Wurzelverzeichnis
+
+Textdateien werden nach **LF** konvertiert und **ohne BOM** geschrieben; PNGs
+werden binär kopiert. Jede Datei wird zunächst als `<datei>.install-tmp` neben
+der Zieldatei geschrieben, per SHA-256 verifiziert und anschließend aufgeräumt.
+Overlay-Ziele erhalten vor dem Überschreiben eine Sicherungskopie `<datei>.bak`;
+identische Dateien werden übersprungen.
+
+Nach dem Probe-Deploy sicher auswerfen und `;log runme` ausführen. `RUNME.sh`
+entfernt den Marker vor dem Probe-Lauf. Das Ergebnis steht anschließend in
+`PROBE-OEPNV.txt` im Kindle-Wurzelverzeichnis. Ohne konfigurierte
+`OEPNV_STOP_ID` endet der Probe mit `result=config_missing`, bevor WLAN
+geändert wird.
 
 ## Was nicht enthalten ist
 
-Private und zur Laufzeit generierte Dateien sind **nicht** Teil des
-öffentlichen Exports und werden niemals automatisch kopiert, z. B.
-`config.local.sh`, `dates.txt`, `muell.ics`, `weather.csv`, Logs und
-`menu.json`. Auch **FBInk** ist eine externe Voraussetzung (siehe oben).
-
-Die optionalen Overlays (`-Config`, `-Dates`, `-Muell`) sind ausdrückliche
-Opt-ins. `-Config` zielt auf `extensions/dashboard/config.local.sh`, `-Dates`
-und `-Muell` auf `extensions/dashboard/local/dates.txt` bzw.
-`extensions/dashboard/local/muell.ics`. Vor dem Überschreiben einer
-Overlay-Zieldatei legt das Skript eine Sicherungskopie `<datei>.bak` neben der
-Zieldatei auf dem Laufwerk an (bei `-Dates`/`-Muell` also im Ordner `local/`);
-bei identischem Inhalt wird die Datei übersprungen (kein `.bak`, keine Kopie).
+`config.local.sh`, echte `dates.txt`, echte `muell.ics`, `weather.csv`, Logs,
+Haltestellen-IDs und FBInk sind nicht Teil des öffentlichen Codes. Sie werden
+niemals allein durch einen normalen Deploy aus diesem Repository kopiert.
 
 ## Exit-Codes
 
@@ -105,6 +107,6 @@ bei identischem Inhalt wird die Datei übersprungen (kein `.bak`, keine Kopie).
 | `0` | Alle Dateien kopiert und verifiziert (identische Overlays übersprungen). |
 | `1` | Parameter-/Nutzungsfehler oder unerwarteter Fehler. |
 | `2` | Quelldatei(en) fehlen – es wurde nichts deployiert. |
-| `3` | Kein Laufwerk mit Marker innerhalb von `-Minutes` gefunden (keine Scanfehler; Dateien ausstehend). |
+| `3` | Kein Laufwerk mit Marker innerhalb von `-Minutes` gefunden. |
 | `4` | Kopier-/Verify-Fehler oder ausstehende Dateien nach Deploy-Beginn. |
-| `5` | Laufwerk-Scanfehler (Enumeration/Inspektion, werden einzeln protokolliert) **oder** mehrere Laufwerke mit Marker – Abbruch **vor dem ersten Kopiervorgang** (fail closed; alle Dateien ausstehend). |
+| `5` | Laufwerk-Scanfehler oder mehrere passende Laufwerke – Abbruch vor dem ersten Kopiervorgang. |
