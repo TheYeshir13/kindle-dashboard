@@ -1,0 +1,29 @@
+name: Host-Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install BusyBox (device awk flavour)
+        run: sudo apt-get update && sudo apt-get install -y busybox-static
+
+      - name: Run host check suite
+        run: sh tools/check-all.sh
+
+      - name: Install gawk (UTF-8 host awk)
+        run: sudo apt-get install -y gawk
+
+      - name: Cross-check render.awk with gawk under UTF-8 locale
+        # length() counts characters on gawk/UTF-8 but bytes on the Kindle's
+        # busybox; this catches font-size logic that would diverge on device.
+        run: |
+          mkdir -p /tmp/gawkbin
+          ln -sf /usr/bin/gawk /tmp/gawkbin/awk
+          PATH=/tmp/gawkbin:$PATH LC_ALL=C.UTF-8 sh extensions/dashboard/check-busybox.sh

@@ -37,6 +37,11 @@ pwsh -NoProfile -File tools/win/test-kindle-overlay-entrypoint.ps1
 Für Screenshot-Previews zusätzlich `EDGE=/pfad/zu/msedge.exe sh preview-shots.sh`
 verwenden und die 1072x1448-PNGs sichtprüfen.
 
+Bei Pushes und Pull Requests läuft die Suite zusätzlich als GitHub Actions
+(`.github/workflows/check.yml`), inklusive BusyBox-Gegencheck und einem
+gawk/UTF-8-Cross-Check, der Schriftgrößen-Logik fängt, die auf dem Gerät
+anders zählen würde als auf UTF-8-Host-awks.
+
 ## Verbindliche technische Regeln
 
 - Shell-Dateien als UTF-8 ohne BOM und mit LF speichern.
