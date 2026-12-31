@@ -30,4 +30,13 @@ ok
 temp=41
 uptime=14d
 EOF
-echo "fixtures written: preview-weather.csv $(wc -l < preview-weather.csv) lines, preview-air.csv, preview-nas.txt"
+# Synthetic ÖPNV departures (raw Transitous JSON behind "stop," markers,
+# modeled on the live API format) for the optional ÖPNV card and view.
+cat > preview-oepnv.txt <<'EOF'
+stand,1800
+stop,TRAM,Beispielhaltestelle · Tram
+{"stopTimes":[{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:1","departure":"2026-11-04T19:55:00Z","scheduledDeparture":"2026-11-04T19:55:00Z","cancelled":false},"mode":"TRAM","realTime":true,"headsign":"Stadtmitte über Hauptbahnhof","routeShortName":"1","displayName":"1","cancelled":false,"tripCancelled":false},{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:1","departure":"2026-11-04T20:05:00Z","scheduledDeparture":"2026-11-04T20:04:00Z","cancelled":false},"mode":"TRAM","realTime":true,"headsign":"Nordstadt","routeShortName":"1","displayName":"1","cancelled":false,"tripCancelled":false},{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:1","departure":"2026-11-04T20:20:00Z","scheduledDeparture":"2026-11-04T20:20:00Z","cancelled":false},"mode":"TRAM","realTime":false,"headsign":"Hauptbahnhof","routeShortName":"2","displayName":"2","cancelled":false,"tripCancelled":false}]}
+stop,BUS,Beispielhaltestelle · Bus
+{"stopTimes":[{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:2","departure":"2026-11-04T20:12:00Z","scheduledDeparture":"2026-11-04T20:12:00Z","cancelled":false},"mode":"BUS","realTime":false,"headsign":"Hauptbahnhof ZOB","routeShortName":"7","displayName":"7","cancelled":false,"tripCancelled":false},{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:2","departure":"2026-11-04T20:44:00Z","scheduledDeparture":"2026-11-04T20:41:00Z","cancelled":false},"mode":"BUS","realTime":true,"headsign":"Südviertel","routeShortName":"7","displayName":"7","cancelled":false,"tripCancelled":false}]}
+EOF
+echo "fixtures written: preview-weather.csv $(wc -l < preview-weather.csv) lines, preview-air.csv, preview-nas.txt, preview-oepnv.txt"

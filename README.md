@@ -11,8 +11,10 @@ Termine, Kalender und Haltestellen-IDs werden nicht hier versioniert.
 ## Views
 
 - `home`: Wetter-, Datums-, Countdown- und Abfall-Kachel. Mit aktivierter
-  Config kommt eine optionale dritte Kachelreihe hinzu (Luftqualität links,
-  NAS-Status rechts, siehe unten).
+  Config kommt eine optionale dritte Kachelreihe hinzu (ÖPNV, Luftqualität,
+  NAS-Status — Slot-Priorität ÖPNV > Luft > NAS, maximal zwei Kacheln).
+- `oepnv`: optionale Abfahrts-Detailansicht (dritter Tab in der Nav-Zeile,
+  nur wenn mindestens eine ÖPNV-Haltestelle konfiguriert ist).
 - `today`: aktuelle Details, 14 Stunden in 1-h-Schritten sowie UV-, Sonnen-
   und Mond-Kacheln.
 - `10d`: Zehn-Tage-Übersicht.
@@ -54,8 +56,9 @@ wechselt sie nicht automatisch.
 4. Optionale Termine und Kalender als synthetische Beispiele ansehen:
    `dates.example.txt` und `muell.example.ics`.
 5. Optionale Zusatz-Kacheln (standardmäßig aus): `AIR_QUALITY=1` für die
-   Luftqualitäts-Kachel und `NAS_URL` für die NAS-Status-Kachel — Details im
-   Abschnitt „Optionale Kacheln" unten.
+   Luftqualitäts-Kachel, `NAS_URL` für die NAS-Status-Kachel und
+   `OEPNV_STOP_ID_TRAM`/`OEPNV_STOP_ID_BUS` für die ÖPNV-Abfahrtskarte —
+   Details in den Abschnitten „Optionale Kacheln" und „Optionale ÖPNV-Karte".
 
 Standardmäßig legt das Dashboard lokale Eingaben unter
 `extensions/dashboard/local/` an. Dort können `dates.txt` und `muell.ics`
@@ -71,10 +74,10 @@ lokalen Config-, Termin-, Kalender-, Wetter- und Log-dateien sind per
 Transitous und stellt den vorherigen WLAN-Zustand wieder her. Er wird über den
 Marker `OEPNV-PROBE` und `;log runme` gestartet, nicht aus `loop.sh` heraus.
 Ohne `OEPNV_STOP_ID` endet er mit `result=config_missing`, bevor WLAN geändert
-wird. Eine produktive Abfahrtsanzeige ist noch nicht enthalten; für eine
-spätere Nutzung bleiben Attribution, Request-Limits und die Bedingungen unter
-<https://transitous.org/sources/> zu prüfen. Der Windows-Deploy für den Probe
-ist in `tools/win/README.md` beschrieben.
+wird. Der Windows-Deploy für den Probe ist in `tools/win/README.md`
+beschrieben. Die produktive Abfahrtsanzeige (eigene Karte) steht im Abschnitt
+„Optionale ÖPNV-Karte" unten; der Probe bleibt das Werkzeug, um die
+HTTPS-Tauglichkeit des Kindle-Stacks vor der produktiven Nutzung zu prüfen.
 
 ## Optionale Kacheln: Luftqualität und NAS-Status
 
@@ -111,6 +114,51 @@ Beide Eingabedateien werden wie `dates.txt`/`muell.ics` per `FILENAME` an
 damit sie nie in die Wetter-Regeln fällt. Pfade bei Bedarf über `AIR_FILE`,
 `AIR_DAY`, `NAS_FILE` überschreibbar. Eine visuelle Vorschau erzeugt
 `sh preview-fixtures.sh && sh preview-views.sh` (`preview-home-air.html`).
+
+**Slot-Priorität der dritten Reihe:** Auf `home` passen in die dritte Reihe
+(y=980) nur **zwei** der drei optionalen Kacheln (je 490 px breit). Die
+Reihenfolge ist fest: **ÖPNV > Luftqualität > NAS** — ist eine dritte Kachel
+aktiviert, wird sie auf `home` nicht gezeichnet (ÖPNV hat zusätzlich immer
+den linken Slot, auf den sich die Tap-Zone `OEPNV_TILE` stützt).
+
+## Optionale ÖPNV-Karte
+
+Aktiviert durch `OEPNV_STOP_ID_TRAM` und/oder `OEPNV_STOP_ID_BUS` in der
+privaten `config.local.sh` (reale DELFI/Transitous-Steig-IDs, mit Steig — die
+Stamm-ID ohne Steig wird mit HTTP 404 abgelehnt). Standardmäßig aus.
+
+- **Datenquelle:** Transitous (`https://api.transitous.org/api/v6/stoptimes`,
+  MOTIS-2 auf DELFI-Open-Data). Pro konfigurierter Haltestelle ein Request
+  mit `n=5` **bei jedem Refresh im WLAN-Fenster** (2 Requests stündlich,
+  nachts keine — `NIGHT`), User-Agent `kindle-dashboard/0.2 (+repo-url)`
+  gemäß <https://transitous.org/api/>.
+- **TLS-Vorbehalt:** Transitous antwortet auf plain http mit 301 auf https;
+  ob der alte Kindle-Stack (curl 7.61.0/OpenSSL 1.0.2q) das zuverlässig
+  aufbaut, ist vor der produktiven Nutzung mit dem `OEPNV-PROBE` auf dem
+  Gerät zu verifizieren. `OEPNV_BASE_URL` ist überschreibbar.
+- **Anzeige:** eigene View `oepnv` (dritter Tab „ÖPNV“ in der Nav-Zeile) mit
+  einem Abschnitt pro Haltestelle und bis zu drei Abfahrten — Linie fett,
+  Richtung, Echtzeit-Zeit fett mit Punkt bzw. Planzeit grau, Verspätung als
+  „+N“ (Differenz Ist − Plan). Ausfälle (`cancelled`, `tripCancelled`,
+  `place.cancelled`) werden herausgefiltert. Dazu eine kompakte **Kachel auf
+  `home`** (linker Slot der dritten Reihe, Tap öffnet die View) mit der
+  **nächsten Abfahrt je Haltestelle** — Linie und Zeit in einer Zeile, die
+  Richtung zweizeilig darunter in voller Kachelbreite (so können lange
+  Richtungsangaben nicht in die Zeitspalte laufen); die volle Liste steht
+  auf der View. Zeiten werden von UTC nach Europe/Berlin
+  umgerechnet (vorhandenes `berlin_offset`); „Stand HH:MM“ zeigt das
+  Datenalter, nach einem Fehlschlag „Offline · Stand HH:MM“ mit dem letzten
+  guten Stand (all-or-nothing pro Refresh).
+- **Technik:** `loop.sh` legt die rohen JSON-Antworten hinter
+  `stop,MODE,LABEL`-Markern in `oepnv.txt` ab (sechste awk-Eingabe per
+  `FILENAME`); `render.awk` parst das JSON mit busybox-sicheren
+  index/substr-Zugriffen (Field-Order der MOTIS-API ist stabil, gegen
+  Live-Antworten verifiziert). Laufzeildateien: `oepnv.txt` (+ `.new`/`.json`
+  Temp), Pfad über `OEPNV_FILE` überschreibbar. Beschriftung der Abschnitte
+  über `OEPNV_LABEL_TRAM`/`OEPNV_LABEL_BUS`.
+- **Attribution (Pflicht):** Quellenzeile auf View und Kachel
+  („Daten: transitous.org · Quellen und Bedingungen: transitous.org/sources“)
+  gemäß <https://transitous.org/sources/>.
 
 ## Installation und Start
 
@@ -177,11 +225,11 @@ ausdrücklicher Dank.
 - Luftqualität (optionale Kachel): **Open-Meteo Air Quality API**,
   <https://open-meteo.com/>, Daten nach **CC BY 4.0**. Attribution:
   „Air quality data by Open-Meteo.com“.
-- ÖPNV: Der optionale Connectivity-Probe verwendet Transitous; eine
-  produktive Abfahrtsanzeige ist noch nicht aktiv. Quellen und Bedingungen:
-  <https://transitous.org/sources/>. User-Agent und Haltestellen-ID kommen aus
-  der privaten Config; vor einer produktiven Nutzung werden Attribution und
-  Request-Limits gesondert geprüft.
+- ÖPNV (optionale Karte): **Transitous**, <https://transitous.org/>, Quellen
+  und Bedingungen: <https://transitous.org/sources/>. Attribution auf Karte
+  und View: „Daten: transitous.org · transitous.org/sources“. User-Agent und
+  Haltestellen-IDs kommen aus der privaten Config; Abrufe nur im
+  stündlichen WLAN-Fenster (2 Requests mit n=5), nachts keine.
 
 ## Lizenz
 
