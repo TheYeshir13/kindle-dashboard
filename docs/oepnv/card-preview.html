@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>ÖPNV-Karte — Design-Entwurf (synthetische Daten)</title>
+<style>
+  body { margin: 0; background: #888; font-family: Helvetica, Arial, sans-serif; }
+  .panel { position: relative; width: 1072px; height: 1448px; background: #fff;
+           color: #000; margin: 24px auto; overflow: hidden; }
+  .label { position: absolute; font-size: 22px; color: #fff; background: #555;
+           padding: 4px 12px; }
+  .abs { position: absolute; }
+  .b { font-weight: bold; }
+  .g { color: #666; }
+  .rule { position: absolute; background: #000; }
+  .frame { position: absolute; border: 4px solid #000; box-sizing: border-box; }
+  .dot { position: absolute; width: 14px; height: 14px; background: #000; }
+  .tabline { position: absolute; height: 7px; background: #000; }
+  h2 { font-size: 24px; margin: 32px auto 0; width: 1072px; color: #fff; }
+</style>
+</head>
+<body>
+
+<h2>Variante A — eigene View „ÖPNV“ (Nav-Zeile mit drittem Tab), 1072×1448</h2>
+<div class="panel">
+  <div class="label" style="left:0; top:0;">DESIGN-ENTWURF · synthetische Daten · kein Fetch implementiert</div>
+
+  <!-- Header wie im Dashboard -->
+  <div class="abs b" style="left:36px; top:29px; font-size:40px;">Beispielstadt</div>
+  <div class="abs g" style="left:590px; top:34px; font-size:32px; width:214px;">Aktualisiert 20:52</div>
+  <div class="abs" style="left:875px; top:38px; width:54px; height:27px; border:4px solid #000; box-sizing:border-box;"></div>
+  <div class="abs" style="left:929px; top:45px; width:5px; height:13px; background:#000;"></div>
+  <div class="abs" style="left:881px; top:43px; width:37px; height:16px; background:#000;"></div>
+  <div class="abs b" style="left:943px; top:34px; font-size:32px; width:36px;">87%</div>
+  <div class="rule" style="left:36px; top:87px; width:1000px; height:2px;"></div>
+
+  <!-- Nav-Zeile mit drittem Tab -->
+  <div class="abs b" style="left:36px; top:109px; font-size:38px; width:736px;">‹ Übersicht</div>
+  <div class="abs g" style="left:300px; top:109px; font-size:40px; width:368px; text-align:center;">Heute</div>
+  <div class="abs g" style="left:668px; top:109px; font-size:40px; width:180px; text-align:center;">10 Tage</div>
+  <div class="abs b" style="left:848px; top:109px; font-size:40px; width:188px; text-align:center;">ÖPNV</div>
+  <div class="tabline" style="left:817px; top:163px; width:250px;"></div>
+  <div class="rule" style="left:36px; top:170px; width:1000px; height:2px;"></div>
+
+  <!-- Titel -->
+  <div class="abs b" style="left:36px; top:200px; font-size:44px;">Abfahrten</div>
+  <div class="abs g" style="left:736px; top:212px; font-size:28px; width:300px; text-align:right;">Stand 20:52</div>
+
+  <!-- Haltestelle 1 -->
+  <div class="abs b" style="left:36px; top:262px; font-size:36px;">Hartmannstraße · Tram</div>
+  <div class="rule" style="left:36px; top:312px; width:1000px; height:2px;"></div>
+
+  <div class="abs b" style="left:56px; top:336px; font-size:44px; width:70px;">4</div>
+  <div class="abs" style="left:140px; top:344px; font-size:34px; width:640px;">Sanderau über Hauptbahnhof</div>
+  <div class="dot" style="left:836px; top:352px;"></div>
+  <div class="abs b" style="left:862px; top:336px; font-size:44px; width:120px; text-align:right;">20:55</div>
+  <div class="abs g" style="left:990px; top:348px; font-size:26px; width:46px;">Echt</div>
+
+  <div class="abs b" style="left:56px; top:426px; font-size:44px; width:70px;">4</div>
+  <div class="abs" style="left:140px; top:434px; font-size:34px; width:640px;">Zellerau</div>
+  <div class="dot" style="left:836px; top:442px;"></div>
+  <div class="abs b" style="left:862px; top:426px; font-size:44px; width:120px; text-align:right;">21:05</div>
+  <div class="abs g" style="left:990px; top:438px; font-size:26px; width:46px;">+1</div>
+
+  <div class="abs b" style="left:56px; top:516px; font-size:44px; width:70px;">5</div>
+  <div class="abs" style="left:140px; top:524px; font-size:34px; width:640px;">Hauptbahnhof</div>
+  <div class="abs g" style="left:862px; top:516px; font-size:44px; width:120px; text-align:right;">21:20</div>
+  <div class="abs g" style="left:990px; top:528px; font-size:26px; width:46px;"></div>
+
+  <!-- Haltestelle 2 -->
+  <div class="abs b" style="left:36px; top:622px; font-size:36px;">Hexenbruchweg · Bus</div>
+  <div class="rule" style="left:36px; top:672px; width:1000px; height:2px;"></div>
+
+  <div class="abs b" style="left:56px; top:696px; font-size:44px; width:70px;">18</div>
+  <div class="abs" style="left:140px; top:704px; font-size:34px; width:640px;">Hauptbahnhof ZOB</div>
+  <div class="abs g" style="left:862px; top:696px; font-size:44px; width:120px; text-align:right;">21:12</div>
+
+  <div class="abs b" style="left:56px; top:786px; font-size:44px; width:70px;">18</div>
+  <div class="abs" style="left:140px; top:794px; font-size:34px; width:640px;">Höchberg</div>
+  <div class="dot" style="left:836px; top:802px;"></div>
+  <div class="abs b" style="left:862px; top:786px; font-size:44px; width:120px; text-align:right;">21:44</div>
+  <div class="abs g" style="left:990px; top:798px; font-size:26px; width:46px;">+3</div>
+
+  <div class="abs b" style="left:56px; top:876px; font-size:44px; width:70px;">54</div>
+  <div class="abs" style="left:140px; top:884px; font-size:34px; width:640px;">Zellerau</div>
+  <div class="abs g" style="left:862px; top:876px; font-size:44px; width:120px; text-align:right;">22:03</div>
+
+  <!-- Leerzustand-Hinweis und Quelle -->
+  <div class="abs g" style="left:36px; top:1000px; font-size:28px; width:1000px;">
+    Ausfälle (cancelled) werden herausgefiltert; ohne Echtzeit steht die Planzeit grau.
+  </div>
+  <div class="rule" style="left:36px; top:1330px; width:1000px; height:2px;"></div>
+  <div class="abs g" style="left:36px; top:1348px; font-size:24px; width:1000px; text-align:center;">
+    Daten: transitous.org · Quellen und Bedingungen: transitous.org/sources
+  </div>
+  <div class="abs g" style="left:36px; top:1384px; font-size:24px; width:1000px; text-align:center;">
+    Abfrage nur im stündlichen WLAN-Fenster · Zeiten in Europe/Berlin
+  </div>
+</div>
+
+<h2>Variante B — kompakte Kachel auf „home“ (dritte Reihe, 490×380), Tap öffnet Variante A</h2>
+<div class="panel" style="height:760px;">
+  <div class="label" style="left:0; top:0;">DESIGN-ENTWURF · synthetische Daten</div>
+  <div class="frame" style="left:36px; top:40px; width:490px; height:380px;">
+    <div class="abs b" style="left:20px; top:10px; font-size:44px;">ÖPNV</div>
+    <div class="abs g" style="left:250px; top:24px; font-size:24px; width:220px; text-align:right;">Stand 20:52</div>
+    <div class="rule" style="left:16px; top:64px; width:458px; height:3px;"></div>
+
+    <div class="abs b" style="left:20px; top:80px; font-size:26px;">Hartmannstraße · Tram</div>
+    <div class="abs" style="left:20px; top:116px; font-size:28px; width:450px;"><span class="b">4</span> Sanderau über Hbf <span class="b" style="float:right;">20:55</span></div>
+    <div class="abs" style="left:20px; top:152px; font-size:28px; width:450px;"><span class="b">4</span> Zellerau <span class="b" style="float:right;">21:05</span> <span class="g" style="font-size:22px;">+1</span></div>
+
+    <div class="abs b" style="left:20px; top:196px; font-size:26px;">Hexenbruchweg · Bus</div>
+    <div class="abs" style="left:20px; top:232px; font-size:28px; width:450px;"><span class="b">18</span> Hauptbahnhof ZOB <span class="g" style="float:right;">21:12</span></div>
+    <div class="abs" style="left:20px; top:268px; font-size:28px; width:450px;"><span class="b">18</span> Höchberg <span class="b" style="float:right;">21:44</span> <span class="g" style="font-size:22px;">+3</span></div>
+
+    <div class="abs g" style="left:20px; top:322px; font-size:20px; width:450px; text-align:center;">
+      Daten: transitous.org/sources
+    </div>
+  </div>
+  <div class="abs g" style="left:560px; top:60px; font-size:26px; width:480px;">
+    Neben den optionalen Kacheln Luftqualität/NAS (ebenfalls dritte Reihe,
+    config-gated): Belegung der Reihe muss bei der Layout-Entscheidung
+    mitgedacht werden.
+  </div>
+</div>
+
+</body>
+</html>
