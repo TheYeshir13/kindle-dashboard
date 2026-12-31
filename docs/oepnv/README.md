@@ -1,11 +1,12 @@
-# ÖPNV-Karte — Design-Entwurf (Preview-Stufe)
+# ÖPNV-Karte — Design-Entwurf (Dokumentation)
 
 Design-Entwurf für die gemeinsame Abfahrtskarte (Projekt-Idee 1, siehe
-`IDEAS.md` im privaten Projekt-Repo). **Nur Preview:** `card-preview.html`
-ist ein statischer Entwurf mit **synthetischen Daten** — es ist noch **kein**
-Fetch und **kein** Parser implementiert. Das ist der dokumentiert
-sanktionierte Schritt vor der Abstimmung zu Attribution, User-Agent und
-Request-Limits; Fetch/Parser-Code folgt erst nach Jonathans Freigabe.
+`IDEAS.md` im privaten Projekt-Repo). **Historisches Dokument:**
+`card-preview.html` ist der statische Entwurf mit **synthetischen Daten**,
+mit dem Jonathan am 31.12.2026 die Layout-Varianten verglichen hat. Die
+daraus entstandene Implementierung ist seit PR #5 auf `main` (Fetch, Parser,
+View `oepnv`, Home-Kachel) — Details in der README („Optionale ÖPNV-Karte“).
+Dieser Entwurf bleibt als Design-Referenz erhalten.
 
 Zum Ansehen: `card-preview.html` im Browser öffnen (1072×1448 pro Panel,
 E-Ink-Optik wie das Dashboard).
@@ -47,26 +48,35 @@ E-Ink-Optik wie das Dashboard).
   Variante A. Belegung der dritten Reihe ist bei der Entscheidung
   mitzudenken.
 
-## Offene Entscheidungen (vor Fetch/Parser-Code)
+## Entscheidungen (31.12.2026, Jonathan)
 
-1. **Option:** Transitous produktiv nutzen (empfohlen, verifiziert) oder
-   weiter pausieren? Der statische GTFS-Fallback bleibt pausiert.
-2. **Layout:** Variante A, Variante B oder beide (Kachel + Detail-View)?
-3. **Attribution/User-Agent/Request-Limits:** Vorschlag —
-   User-Agent `kindle-dashboard/0.2 (+https://github.com/TheYeshir13/kindle-dashboard)`,
-   Quellenzeile wie im Entwurf, 2 Abrufe (`n=5`) pro stündlichem
-   Refresh-Fenster, nachts keine (`NIGHT`).
-4. **Config-Format für zwei Haltestellen:** aktuell kennt die private
-   Config nur `OEPNV_STOP_ID` (ein Wert, für den Probe); für die Karte
-   wären zwei IDs nötig (z. B. `OEPNV_STOP_ID_TRAM` / `OEPNV_STOP_ID_BUS`).
+1. **Option:** Transitous produktiv (freigegeben). Der statische
+   GTFS-Fallback bleibt pausiert.
+2. **Layout:** Beide — Home-Kachel (linker Slot der dritten Reihe, Tap
+   öffnet die View) **und** Detail-View mit drittem Nav-Tab. Abweichung vom
+   Entwurf: Die Kachel zeigt die **nächste Abfahrt je Haltestelle**
+   zweizeilig (Richtung volle Breite darunter) statt zwei Einzelzeilen —
+   lange Headsigns liefen sonst in die Zeitspalte.
+3. **Attribution/User-Agent/Request-Limits:** Wie vorgeschlagen bestätigt —
+   UA `kindle-dashboard/0.2 (+https://github.com/TheYeshir13/kindle-dashboard)`,
+   Quellenzeile auf View und Kachel, 2 Abrufe (`n=5`) pro stündlichem
+   WLAN-Fenster, nachts keine.
+4. **Config-Format:** `OEPNV_STOP_ID_TRAM`/`OEPNV_STOP_ID_BUS` plus
+   `OEPNV_LABEL_TRAM`/`OEPNV_LABEL_BUS` (reale Werte in der privaten
+   Config). Der Probe nutzt weiter `OEPNV_STOP_ID`.
 
-## Nächste Schritte nach den Entscheidungen
+## Umsetzung (erledigt, PR #5)
 
-1. Fetch in `loop.sh` nur im Refresh-Fenster (2 Requests), normalisierte
-   Textdatei als **sechste** awk-Eingabe per `FILENAME` (Muster wie
-   `air.csv`/`nas.txt` aus PR #2).
-2. `render.awk`: View `oepnv` (und optional Home-Kachel) mit Tests in
-   `check.sh`/`check-busybox.sh`, Preview in `preview-views.sh`.
-3. `loop.sh`: Nav-Zonen für den dritten Tab bzw. Tap-Zone der Home-Kachel;
-   Geometrie-Pins in `check.sh` spiegeln.
-4. README-Doku inkl. Attribution; Deploy nur nach gesonderter Freigabe.
+1. Fetch in `loop.sh` im Refresh-Fenster (2 Requests), rohe JSON hinter
+   `stop,MODE,LABEL`-Markern in `oepnv.txt` (sechste awk-Eingabe per
+   `FILENAME`).
+2. `render.awk`: busybox-sicherer JSON-Parser, View `oepnv`, Home-Kachel,
+   dritter Nav-Tab; Tests in `check.sh`/`check-busybox.sh`/`check-config.sh`
+   und neuer `check-oepnv.sh` (gestubbter Fetch).
+3. `loop.sh`: Nav-Zonen für den dritten Tab, Tap-Zone `OEPNV_TILE`;
+   Geometrie-Pins in `check.sh` gespiegelt.
+4. README-Doku inkl. Attribution; Slot-Priorität dritte Reihe
+   (ÖPNV > Luft > NAS, max. zwei Kacheln) dokumentiert.
+
+Offen vor dem Deploy (siehe privates Repo, SESSION-START.md): HTTPS-Probe
+auf dem Gerät, Richtungs-Check der Tram-Abfrage, Deploy-Freigabe.
