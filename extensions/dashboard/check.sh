@@ -187,7 +187,7 @@ date_render() {
 dates=$(date_render -v view=home -v epoch=1793821500)  # 2026-11-04, UTC+1, cd=0
 expect "$dates" "T|R|28|566|56|558|cg|Weihnachten · in 51 Tagen"
 expect "$dates" "T|B|110|56|566|692|c|Heute"          # day count 0 -> big "Heute"
-expect "$dates" "T|R|36|56|566|862|cg|Jahrestag"      # below: the event name
+expect "$dates" "T|R|34|56|566|862|cg|Jahrestag"      # below: the event name
 expect "$dates" "R|255|924|12|12|B"                   # pager dots: 3, first active
 expect "$dates" "R|275|924|12|12|GRAYA"
 expect "$dates" "R|295|924|12|12|GRAYA"
@@ -198,12 +198,22 @@ expect "$cd1" "T|R|34|56|566|862|cg|Tage bis Beispieltermin"  # long text shrink
 expect "$cd1" "R|275|924|12|12|B"                     # second dot active
 cd2=$(date_render -v view=home -v epoch=1793821500 -v cd=2)
 expect "$cd2" "T|B|150|56|566|668|c|482"
-expect "$cd2" "T|R|36|56|566|862|cg|Tage bis Schalttag"
+expect "$cd2" "T|R|34|56|566|862|cg|Tage bis Schalttag"
 expect "$cd2" "R|295|924|12|12|B"                     # third dot active
 cdwrap=$(date_render -v view=home -v epoch=1793821500 -v cd=-1)
 expect "$cdwrap" "T|B|150|56|566|668|c|482"           # negative index wraps to the last
 cdmod=$(date_render -v view=home -v epoch=1793821500 -v cd=5)
 expect "$cdmod" "T|B|150|56|566|668|c|482"            # 5 mod 3 = 2 -> last countdown
+# Umlaut event names: the subtitle uses a FIXED 34 px, because length() counts
+# UTF-8 characters on some host awks but bytes on the Kindle's busybox and a
+# length()-based size would differ between device and host (umlaut rule).
+cat > "$DATE_DIR/dates_umlaut.txt" <<'EOF'
+2027-10-02,Geburtstag Müller
+EOF
+umlaut=$(awk -v place=Beispielstadt -v batt=87 -v dates_file="$DATE_DIR/dates_umlaut.txt" \
+    -v view=home -v epoch=1793821500 \
+    -f render.awk "$DATE_DIR/weather.csv" "$DATE_DIR/dates_umlaut.txt")
+expect "$umlaut" "T|R|34|56|566|862|cg|Tage bis Geburtstag Müller"
 case "$dates$cd1$cd2" in *Vergangen*|*Ungültig*) echo "past or invalid date was rendered"; fail=1 ;; esac
 easter=$(date_render -v view=home -v epoch=1775214000)  # 2026-04-03, UTC+1
 expect "$easter" "T|B|28|566|56|558|c|Heute: Karfreitag"
@@ -214,7 +224,7 @@ empty_with_dates=$(awk -v dates_file="$DATE_DIR/dates.txt" -v epoch=1793821500 -
     -f render.awk "$DATE_DIR/empty.csv" "$DATE_DIR/dates.txt")
 expect "$empty_with_dates" "Noch keine Wetterdaten"
 expect "$empty_with_dates" "T|B|110|56|566|692|c|Heute"        # countdowns need no weather
-expect "$empty_with_dates" "T|R|36|56|566|862|cg|Jahrestag"
+expect "$empty_with_dates" "T|R|34|56|566|862|cg|Jahrestag"
 expect "$empty_with_dates" "Weihnachten · in 51 Tagen"
 
 # Waste calendar tile (home, right cell of the second row): third input via

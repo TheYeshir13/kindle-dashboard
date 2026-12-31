@@ -317,7 +317,7 @@ function date_tile(ty,   L2, R2, today_days, i, hd, holiday_today, next_holiday)
 # index cd by tapping the left/right tile half or by a horizontal swipe starting
 # inside the tile (left = next, right = previous). cd wraps modulo the number of valid
 # countdowns, so the loop never needs to know the count.
-function countdown_tile(   L, R, today_days, i, key, ey, em, ed, n, idx, j, best, numstr, t2, s, px, px2, tw, x0, x, days) {
+function countdown_tile(   L, R, today_days, i, key, ey, em, ed, n, idx, j, best, numstr, t2, s, px, tw, x0, x, days) {
     frame(CX, CY, CW, CH, CT)
     if (today == "") return
     L = CX + 20; R = 1072 - (CX + CW - 20)
@@ -377,10 +377,12 @@ function countdown_tile(   L, R, today_days, i, key, ey, em, ed, n, idx, j, best
         text("B", px, L, R, CY + 28 + int((150 - px) / 2), "c", numstr)
         s = (days == 1 ? "Tag bis " : "Tage bis ") date_text[best]
     }
-    px2 = 36
-    if (length(s) * 0.55 * px2 > 440) px2 = int(440 / (length(s) * 0.55))
-    if (px2 < 20) px2 = 20
-    text("R", px2, L, R, CY + 222, "cg", s)
+    # Fixed 34 px on purpose: s contains the user's event text, and length()
+    # counts UTF-8 characters on some host awks but bytes on the Kindle's
+    # busybox — any length()-based shrinking would pick a different font size
+    # on the device than on such a host (CONTRIBUTING's umlaut rule). Long
+    # names overflow the frame visibly; shorten them in dates.txt.
+    text("R", 34, L, R, CY + 222, "cg", s)
     # Pager dots: one small square per countdown, the active one black.
     if (n > 1) {
         x0 = CX + int((CW - (n * 20 - 8)) / 2)

@@ -92,6 +92,25 @@ same_dates "countdown cd=1" "$CSV" -v view=home -v epoch=1793821500 -v cd=1
 same_dates "countdown cd=-1" "$CSV" -v view=home -v epoch=1793821500 -v cd=-1
 same_dates "easter"   "$CSV" -v view=home -v epoch=1775214000
 same_dates "empty weather with dates" "$CSV.empty" -v view=home -v epoch=1793821500
+# Umlaut event text: the countdown subtitle uses a FIXED font size, so host
+# and busybox awk must agree even though their length() counts differ
+# (UTF-8 characters on some host awks, bytes on the Kindle's busybox).
+DATES_UMLAUT=$(mktemp)
+printf '2027-10-02,Geburtstag Müller\n' > "$DATES_UMLAUT"
+same_umlaut() {
+    label=$1; input=$2; shift 2
+    a=$(awk -v place=Beispielstadt -v batt=87 -v dates_file="$DATES_UMLAUT" "$@" -f render.awk "$input" "$DATES_UMLAUT")
+    b=$("$BB" awk -v place=Beispielstadt -v batt=87 -v dates_file="$DATES_UMLAUT" "$@" -f render.awk "$input" "$DATES_UMLAUT")
+    if [ "$a" != "$b" ]; then
+        echo "$label: busybox awk and the host awk disagree:"
+        printf '%s\n' "$a" > "$CSV.host"
+        printf '%s\n' "$b" > "$CSV.busybox"
+        diff "$CSV.host" "$CSV.busybox" | sed 's/^/    /'
+        rm -f "$CSV.host" "$CSV.busybox"
+        fail=1
+    fi
+}
+same_umlaut "countdown umlaut" "$CSV" -v view=home -v epoch=1793821500
 # Third input (waste calendar ICS): local dates via the Europe/Berlin offset,
 # grouping and text mapping must be identical on host and busybox awk.
 MUELL=$(mktemp)
@@ -138,5 +157,5 @@ same_muell "waste month view" "$CSV" -v view=muell -v epoch=1793821500 -v mw=0
 same_muell "waste month view, next month" "$CSV" -v view=muell -v epoch=1793821500 -v mw=1
 same_muell "waste month view, negative wrap" "$CSV" -v view=muell -v epoch=1793821500 -v mw=-2
 same_muell "waste month view, no weather" "$CSV.empty" -v view=muell -v epoch=1793821500 -v mw=0
-rm -f "$CSV" "$CSV.cold" "$CSV.empty" "$DATES" "$MUELL"
+rm -f "$CSV" "$CSV.cold" "$CSV.empty" "$DATES" "$DATES_UMLAUT" "$MUELL"
 [ $fail = 0 ] && echo ok || exit 1
