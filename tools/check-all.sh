@@ -33,14 +33,21 @@ fi
 step "preview fixtures" sh preview-fixtures.sh
 step "preview views"    sh preview-views.sh
 
-# Windows deploy tests only where pwsh exists.
-if command -v pwsh >/dev/null 2>&1; then
+# Windows deploy tests: they need Windows ($env:TEMP and friends), so gate on
+# the OS — not on pwsh presence, which ubuntu-latest runners have preinstalled
+# and which cannot run these tests on Linux/macOS.
+is_windows=0
+case "$(uname -s 2>/dev/null)" in
+    MINGW*|MSYS*|CYGWIN*) is_windows=1 ;;
+esac
+[ "${OS:-}" = "Windows_NT" ] && is_windows=1
+if [ "$is_windows" = 1 ] && command -v pwsh >/dev/null 2>&1; then
     step "deploy tests: kindle-overlay-install.ps1" \
         pwsh -NoProfile -File tools/win/test-kindle-overlay-install.ps1
     step "deploy tests: kindle-overlay-entrypoint.ps1" \
         pwsh -NoProfile -File tools/win/test-kindle-overlay-entrypoint.ps1
 else
-    echo "== deploy tests (pwsh not found: skipped)"
+    echo "== deploy tests (nur unter Windows mit pwsh; hier übersprungen)"
 fi
 
 if [ "$fail" -eq 0 ]; then
