@@ -35,6 +35,12 @@ OPEN_METEO_URL="http://api.open-meteo.com/v1/forecast?latitude=$LAT&longitude=$L
 # OEPNV_FILTER_TRAM="Stadtmitte"
 # OEPNV_FILTER_BUS="Hauptbahnhof"
 # OEPNV_USER_AGENT="kindle-dashboard/0.2 (+https://github.com/TheYeshir13/kindle-dashboard)"
+# ÖPNV runs on its own clock, decoupled from the hourly weather refresh:
+# fetch the API every 30 min (own small Wi-Fi cycle between weather refreshes)
+# and redraw every 10 min WITHOUT Wi-Fi, dropping past departures so the tile
+# keeps showing the real next one. Both respect NIGHT; 0 disables each timer.
+# OEPNV_FETCH_INTERVAL=1800
+# OEPNV_RENDER_INTERVAL=600
 # Runtime file (gitignored): oepnv.txt (+ .new/.json temps) — override with
 # OEPNV_FILE if needed. Third-row slot priority on home: ÖPNV > Luft > NAS
 # (max two tiles drawn; see README).
