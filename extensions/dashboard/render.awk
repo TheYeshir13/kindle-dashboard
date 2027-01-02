@@ -849,8 +849,8 @@ function oepnv_view(   s, i, n, ty, ry, mins, stamp, iname) {
 
 # ÖPNV home tile (third row, 490x380 at y=AY): title + stand stamp, then per
 # configured stop a mode icon (tram-48/bus-48) with the label, and the NEXT
-# MATCHING departure as ONE row (line bold 40 px + short direction + time +
-# delay). Directions are filtered by stop_filter[s]
+# MATCHING departure as ONE row (line bold 48 px + short direction + time 38 px
+# + delay). Directions are filtered by stop_filter[s]
 # (case-insensitive substring on the headsign, from config via loop.sh -v);
 # empty filter shows the next departure regardless of direction. The detail
 # view lists all directions unfiltered. Footer with the source line. x is the
@@ -891,23 +891,23 @@ function oepnv_tile(x,   L, R, s, ry, mins, stamp, ts, tf, i, idx, iname, hs, p)
         if (idx == 0) {
             if (dep_n[s] == 0) text("R", 24, L, R, ry, "g", "Keine Abfahrten")
             else text("R", 22, L, R, ry, "g", "Keine Abfahrt nach " stop_filter[s])
-            ry += 54
+            ry += 60
             continue
         }
-        # ONE row: line (bold 40 px) + short direction + time (38 px) + delay.
+        # ONE row: line (bold 48 px) + short direction + time (38 px) + delay.
         # The direction is cut at " über " so long headsigns cannot run into
         # the time column — byte-safe via index/substr (no length(), host and
         # busybox agree). The full headsign stays on the detail view.
-        text("B", 40, L, R, ry, "", dep_line[s, idx])
+        text("B", 48, L, R, ry, "", dep_line[s, idx])
         hs = dep_head[s, idx]
         p = index(hs, " über ")
         if (p > 0) hs = substr(hs, 1, p - 1)
-        text("R", 22, x + 110, 724, ry + 10, "g", hs)
+        text("R", 22, x + 110, 724, ry + 14, "g", hs)
         ts = (dep_rt[s, idx] ? "B" : "R"); tf = (dep_rt[s, idx] ? "" : "g")
-        text(ts, 38, x + 320, 622, ry + 2, tf, dep_time[s, idx])
+        text(ts, 38, x + 320, 622, ry + 6, tf, dep_time[s, idx])
         if (dep_delay[s, idx] >= 1)
-            text("R", 20, x + 428, R, ry + 8, "g", "+" dep_delay[s, idx])
-        ry += 54
+            text("R", 20, x + 428, R, ry + 12, "g", "+" dep_delay[s, idx])
+        ry += 60
     }
     text("R", 20, L, R, AY + 334, "g", "Daten: transitous.org/sources")
 }
