@@ -559,8 +559,9 @@ absent "$oeview" "10 Tage"
 absent "$oeview" "T|B|40|790|36|109|c|ÖPNV"
 expect "$oeview" "T|B|44|36|700|200||Abfahrten"
 expect "$oeview" "T|R|28|700|36|212|g|Stand 20:52"   # 19:52 UTC + 3600 s
-# Stop 1 section: title, rule, three rows (the place.cancelled one is filtered)
-expect "$oeview" "T|B|36|36|536|262||Beispielhaltestelle · Tram"
+# Stop 1 section: mode icon + title, rule, three rows (place.cancelled filtered)
+expect "$oeview" "I|tram-48|36|256"
+expect "$oeview" "T|B|36|96|36|262||Beispielhaltestelle · Tram"
 expect "$oeview" "R|36|312|1000|2|B"
 expect "$oeview" "T|B|44|56|900|336||1"               # line bold left
 expect "$oeview" "T|R|34|140|262|344||Stadtmitte über Hauptbahnhof"
@@ -572,7 +573,8 @@ expect "$oeview" "T|R|44|852|90|516|g|21:20"          # plan time: grey, no dot
 absent "$oeview" "R|826|532|14|14|B"                  # no dot on the plan row
 absent "$oeview" "Ausgefallen"                        # place.cancelled filtered
 # Stop 2 section at the fixed second position
-expect "$oeview" "T|B|36|36|536|622||Beispielhaltestelle · Bus"
+expect "$oeview" "I|bus-48|36|616"
+expect "$oeview" "T|B|36|96|36|622||Beispielhaltestelle · Bus"
 expect "$oeview" "R|36|672|1000|2|B"
 expect "$oeview" "T|R|44|852|90|696|g|21:12"          # plan time grey
 expect "$oeview" "T|B|44|852|90|786||21:44"           # realtime +3 bold
@@ -598,10 +600,9 @@ oeoffhome=$(oepnv_render home "$DATE_DIR/oepnv.txt" 0)
 absent "$oeoffhome" "R|36|980|490|380|B"
 absent "$oeoffhome" "ÖPNV"
 # Home tile (left slot — ÖPNV has the highest slot priority). Per stop a mode
-# icon (48 px) with the label, then the NEXT departure as a two-line row
-# (line bold 40 px + time + delay, headsign full-width below).
-# Row math: ry starts at AY+80=1060; per stop +52 (icon/label), +46 (line),
-# +27 (headsign) = 125 px.
+# icon (48 px) with the label, then the NEXT departure as ONE row: line bold
+# 40 px + short direction (cut at " über ") + time + delay.
+# Row math: ry starts at AY+80=1060; per stop +52 (icon/label), +54 (row).
 oetile=$(oepnv_render home "$DATE_DIR/oepnv.txt")
 expect "$oetile" "R|36|980|490|380|B"
 expect "$oetile" "R|40|984|482|372|W"
@@ -611,15 +612,16 @@ expect "$oetile" "R|52|1048|458|3|B"
 expect "$oetile" "I|tram-48|56|1060"
 expect "$oetile" "T|R|24|114|566|1072|g|Beispielhaltestelle · Tram"
 expect "$oetile" "T|B|40|56|566|1112||1"
+expect "$oetile" "T|R|22|146|712|1120|g|Stadtmitte"     # cut at " über "
 expect "$oetile" "T|B|30|366|616|1118||20:55"
-expect "$oetile" "T|R|22|56|566|1158|g|Stadtmitte über Hauptbahnhof"
-expect "$oetile" "I|bus-48|56|1185"
-expect "$oetile" "T|R|24|114|566|1197|g|Beispielhaltestelle · Bus"
-expect "$oetile" "T|B|40|56|566|1237||7"
-expect "$oetile" "T|R|30|366|616|1243|g|21:12"
-expect "$oetile" "T|R|22|56|566|1283|g|Hauptbahnhof ZOB"
+expect "$oetile" "I|bus-48|56|1166"
+expect "$oetile" "T|R|24|114|566|1178|g|Beispielhaltestelle · Bus"
+expect "$oetile" "T|B|40|56|566|1218||7"
+expect "$oetile" "T|R|22|146|712|1226|g|Hauptbahnhof ZOB"  # no " über ": full
+expect "$oetile" "T|R|30|366|616|1224|g|21:12"
 expect "$oetile" "T|R|20|56|566|1314|g|Daten: transitous.org/sources"
 absent "$oetile" "Nordstadt"
+absent "$oetile" "über Hauptbahnhof"                  # full headsign: detail view only
 oetileoff=$(oepnv_render home "$DATE_DIR/oepnv.txt" 1 1)
 expect "$oetileoff" "T|B|22|286|566|1004||Offline"
 # Tile delay path: first bus departure realtime +2 (sed variant of the fixture)
@@ -627,21 +629,21 @@ sed -e 's/"departure":"2026-11-04T20:12:00Z","scheduledDeparture":"2026-11-04T20
     -e 's/"mode":"BUS","realTime":false,"headsign":"Hauptbahnhof ZOB"/"mode":"BUS","realTime":true,"headsign":"Hauptbahnhof ZOB"/' \
     "$DATE_DIR/oepnv.txt" > "$DATE_DIR/oepnv_delay.txt"
 oedelay=$(oepnv_render home "$DATE_DIR/oepnv_delay.txt")
-expect "$oedelay" "T|B|30|366|616|1243||21:14"
-expect "$oedelay" "T|R|20|460|566|1247|g|+2"
+expect "$oedelay" "T|B|30|366|616|1224||21:14"
+expect "$oedelay" "T|R|20|460|566|1228|g|+2"
 # Direction filter (home tile only): the tram filter "nordstadt" (lowercase —
 # case-insensitive ASCII match) picks the SECOND departure, the bus filter
 # selects its matching one. Positions are unchanged; only the values differ.
 oeft=$(oepnv_render home "$DATE_DIR/oepnv.txt" 1 0 "nordstadt" "Südviertel")
 expect "$oeft" "T|B|40|56|566|1112||1"
+expect "$oeft" "T|R|22|146|712|1120|g|Nordstadt"
 expect "$oeft" "T|B|30|366|616|1118||21:05"           # Nordstadt: realtime +1
 expect "$oeft" "T|R|20|460|566|1122|g|+1"
-expect "$oeft" "T|R|22|56|566|1158|g|Nordstadt"
-absent "$oeft" "Stadtmitte über Hauptbahnhof"         # unfiltered next departure hidden
-expect "$oeft" "T|B|40|56|566|1237||7"
-expect "$oeft" "T|B|30|366|616|1243||21:44"           # Südviertel: realtime +3
-expect "$oeft" "T|R|20|460|566|1247|g|+3"
-expect "$oeft" "T|R|22|56|566|1283|g|Südviertel"
+absent "$oeft" "Stadtmitte"                           # unfiltered next departure hidden
+expect "$oeft" "T|B|40|56|566|1218||7"
+expect "$oeft" "T|R|22|146|712|1226|g|Südviertel"
+expect "$oeft" "T|B|30|366|616|1224||21:44"           # Südviertel: realtime +3
+expect "$oeft" "T|R|20|460|566|1228|g|+3"
 absent "$oeft" "Hauptbahnhof ZOB"
 # Filter matching nothing: a hint instead of a departure row
 oefnone=$(oepnv_render home "$DATE_DIR/oepnv.txt" 1 0 "Gibtsnicht" "")

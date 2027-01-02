@@ -139,15 +139,17 @@ Stamm-ID ohne Steig wird mit HTTP 404 abgelehnt). Standardmäßig aus.
   Gerät zu verifizieren. `OEPNV_BASE_URL` ist überschreibbar.
 - **Anzeige:** eigene View `oepnv` (Tap auf die Kachel, Navigation nur mit
   „‹ Übersicht“ wie bei `muell` — kein Tab in der Wetter-Navigation) mit
-  einem Abschnitt pro Haltestelle und bis zu drei Abfahrten — Linie fett,
-  Richtung, Echtzeit-Zeit fett mit Punkt bzw. Planzeit grau, Verspätung als
-  „+N“ (Differenz Ist − Plan). Ausfälle (`cancelled`, `tripCancelled`,
-  `place.cancelled`) werden herausgefiltert. Die View listet **alle
-  Richtungen**. Dazu eine kompakte **Kachel auf `home`** (linker Slot der
-  dritten Reihe, Tap öffnet die View) mit Modus-Symbol (Tram/Bus, 48 px) und
-  der **nächsten passenden Abfahrt je Haltestelle** — Linie groß und fett,
-  Zeit und „+N“ in einer Zeile, die Richtung darunter in voller Kachelbreite.
-  Auf der Kachel filtert `OEPNV_FILTER_TRAM`/`OEPNV_FILTER_BUS` die Richtungen
+  Modus-Symbol und einem Abschnitt pro Haltestelle und bis zu drei Abfahrten
+  — Linie fett, Richtung, Echtzeit-Zeit fett mit Punkt bzw. Planzeit grau,
+  Verspätung als „+N“ (Differenz Ist − Plan). Ausfälle (`cancelled`,
+  `tripCancelled`, `place.cancelled`) werden herausgefiltert. Die View listet
+  **alle Richtungen** mit vollem Zieltext. Dazu eine kompakte **Kachel auf
+  `home`** (linker Slot der dritten Reihe, Tap öffnet die View) mit Modus-Symbol
+  (Tram/Bus, 48 px) und der **nächsten passenden Abfahrt je Haltestelle** in
+  einer Zeile: Linie groß und fett, Richtung danebenstehend (am „ über “
+  gekürzt, damit lange Ziele nicht in die Zeitspalte laufen — der volle Text
+  steht auf der View), Zeit und „+N“ rechts. Auf der Kachel filtert
+  `OEPNV_FILTER_TRAM`/`OEPNV_FILTER_BUS` die Richtungen
   (Fall-unabhängiger Substring auf der Zielanzeige; leer = nächste Abfahrt
   egal wohin). Zeiten werden von UTC nach Europe/Berlin
   umgerechnet (vorhandenes `berlin_offset`); „Stand HH:MM“ zeigt das

@@ -239,14 +239,23 @@ def transit_symbols(s):
     ops.append(("ink", capsule(0.14, 0.92, 0.86, 0.92, s)))         # rail
     d["tram"] = ops
 
-    # Bus: wider rounded body, window band, two wheels, no rail gear
-    outer = polygon([(0.14, 0.34), (0.86, 0.34), (0.86, 0.72), (0.80, 0.78),
-                     (0.20, 0.78), (0.14, 0.72)])
-    inner = polygon([(0.14 + s, 0.34 + s), (0.86 - s, 0.34 + s), (0.86 - s, 0.72 - s),
-                     (0.80 - s, 0.78 - s), (0.20 + s, 0.78 - s), (0.14 + s, 0.72 - s)])
+    # Bus: rounded body, destination-sign strip, three single windows, a
+    # double-door outline and two wheels — reads clearly next to the tram.
+    outer = polygon([(0.12, 0.30), (0.88, 0.30), (0.88, 0.72), (0.82, 0.78),
+                     (0.18, 0.78), (0.12, 0.72)])
+    inner = polygon([(0.12 + s, 0.30 + s), (0.88 - s, 0.30 + s), (0.88 - s, 0.72 - s),
+                     (0.82 - s, 0.78 - s), (0.18 + s, 0.78 - s), (0.12 + s, 0.72 - s)])
     ops = [("ink", outer), ("erase", inner)]
-    ops.append(("ink", capsule(0.22, 0.44, 0.78, 0.44, s * 0.9)))   # window band
-    ops.append(("ink", capsule(0.60, 0.52, 0.60, 0.70, s * 0.8)))   # door divider
+    ops.append(("ink", capsule(0.20, 0.38, 0.80, 0.38, s * 0.8)))   # destination sign
+    ops.append(("ink", capsule(0.18, 0.50, 0.32, 0.50, s * 0.8)))   # window 1
+    ops.append(("ink", capsule(0.38, 0.50, 0.52, 0.50, s * 0.8)))   # window 2
+    ops.append(("ink", capsule(0.58, 0.50, 0.72, 0.50, s * 0.8)))   # window 3
+    door = polygon([(0.76, 0.46), (0.84, 0.46), (0.84, 0.72), (0.76, 0.72)])
+    door_in = polygon([(0.76 + s * 0.7, 0.46 + s * 0.7), (0.84 - s * 0.7, 0.46 + s * 0.7),
+                       (0.84 - s * 0.7, 0.72 - s * 0.7), (0.76 + s * 0.7, 0.72 - s * 0.7)])
+    ops.append(("ink", door))                                        # door outline
+    ops.append(("erase", door_in))
+    ops.append(("ink", capsule(0.80, 0.48, 0.80, 0.70, s * 0.6)))   # door centre split
     ops.append(("ink", circle(0.30, 0.84, s * 0.9)))                # wheel left
     ops.append(("ink", circle(0.70, 0.84, s * 0.9)))                # wheel right
     d["bus"] = ops

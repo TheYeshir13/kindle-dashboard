@@ -802,7 +802,7 @@ function oepnv_parse(s,   json, rest, i, rec, body, j, p, placepart, n, dep, sch
 # time) and "+N" delay. Shows ALL directions (no filter — the home tile filters).
 # Works without weather data. Footer carries the Transitous source line (policy
 # requirement). Nav row is own layout: only the back link, no weather tabs.
-function oepnv_view(   s, i, n, ty, ry, mins, stamp) {
+function oepnv_view(   s, i, n, ty, ry, mins, stamp, iname) {
     text("B", 38, 36, 772, 109, "", "‹ Übersicht")
     box(36, 170, 1000, 2, "B")
     text("B", 44, 36, 700, 200, "", "Abfahrten")
@@ -819,7 +819,12 @@ function oepnv_view(   s, i, n, ty, ry, mins, stamp) {
     }
     for (s = 1; s <= nstops && s <= 2; s++) {
         ty = (s == 1 ? 262 : 622)
-        text("B", 36, 36, 536, ty, "", stop_label[s])
+        # mode icon before the section label; the label gets the full width
+        # right of it (long stop names must not run into the screen edge)
+        if (stop_mode[s] == "TRAM") iname = "tram-48"
+        else iname = "bus-48"
+        img(iname, 36, ty - 6)
+        text("B", 36, 96, 36, ty, "", stop_label[s])
         box(36, ty + 50, 1000, 2, "B")
         n = dep_n[s]; if (n > 3) n = 3
         if (n == 0) {
@@ -844,14 +849,14 @@ function oepnv_view(   s, i, n, ty, ry, mins, stamp) {
 
 # ÖPNV home tile (third row, 490x380 at y=AY): title + stand stamp, then per
 # configured stop a mode icon (tram-48/bus-48) with the label, and the NEXT
-# MATCHING departure as a two-line row (line bold 40 px + time + delay,
-# headsign full-width below). Directions are filtered by stop_filter[s]
+# MATCHING departure as ONE row (line bold 40 px + short direction + time +
+# delay). Directions are filtered by stop_filter[s]
 # (case-insensitive substring on the headsign, from config via loop.sh -v);
 # empty filter shows the next departure regardless of direction. The detail
 # view lists all directions unfiltered. Footer with the source line. x is the
 # slot position from home_view; when enabled ÖPNV always takes the LEFT slot
 # (loop.sh's OEPNV_TILE tap zone relies on that).
-function oepnv_tile(x,   L, R, s, ry, mins, stamp, ts, tf, i, idx, iname) {
+function oepnv_tile(x,   L, R, s, ry, mins, stamp, ts, tf, i, idx, iname, hs, p) {
     frame(x, AY, AW, AH, TT)
     L = x + 20; R = 1072 - (x + AW - 20)
     text("B", 44, L, R, AY + 14, "", "ÖPNV")
@@ -886,19 +891,23 @@ function oepnv_tile(x,   L, R, s, ry, mins, stamp, ts, tf, i, idx, iname) {
         if (idx == 0) {
             if (dep_n[s] == 0) text("R", 24, L, R, ry, "g", "Keine Abfahrten")
             else text("R", 22, L, R, ry, "g", "Keine Abfahrt nach " stop_filter[s])
-            ry += 73
+            ry += 54
             continue
         }
-        # line (bold, large) + time + delay on one row ...
+        # ONE row: line (bold 40 px) + short direction + time + delay.
+        # The direction is cut at " über " so long headsigns cannot run into
+        # the time column — byte-safe via index/substr (no length(), host and
+        # busybox agree). The full headsign stays on the detail view.
         text("B", 40, L, R, ry, "", dep_line[s, idx])
+        hs = dep_head[s, idx]
+        p = index(hs, " über ")
+        if (p > 0) hs = substr(hs, 1, p - 1)
+        text("R", 22, x + 110, 712, ry + 8, "g", hs)
         ts = (dep_rt[s, idx] ? "B" : "R"); tf = (dep_rt[s, idx] ? "" : "g")
         text(ts, 30, x + 330, 1072 - (x + 420), ry + 6, tf, dep_time[s, idx])
         if (dep_delay[s, idx] >= 1)
             text("R", 20, x + 424, R, ry + 10, "g", "+" dep_delay[s, idx])
-        ry += 46
-        # ... and the headsign full-width below (long names stay inside)
-        text("R", 22, L, R, ry, "g", dep_head[s, idx])
-        ry += 27
+        ry += 54
     }
     text("R", 20, L, R, AY + 334, "g", "Daten: transitous.org/sources")
 }
