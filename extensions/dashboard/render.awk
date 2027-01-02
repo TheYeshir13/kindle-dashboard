@@ -16,7 +16,9 @@
 #       nas_file/nas_on/nas_stale/nas_label (optional NAS status input, home-tile
 #       switch, offline flag of the last fetch and tile title),
 #       oepnv_file/oepnv_on/oepnv_stale (optional ÖPNV departures input, card/
-#       view/third-tab switch and offline flag of the last fetch).
+#       view switch and offline flag of the last fetch),
+#       oepnv_filter_tram/oepnv_filter_bus (optional direction filters for the
+#       home tile, case-insensitive headsign substring; detail view unfiltered).
 # Input: weather.csv (see loop.sh's fetch), optionally dates.txt. Dates are either
 #       YYYY-MM-DD,Text for a one-time event or MM-DD,Text for an annual event.
 # Regional profile currently implemented: Bavarian holidays and Europe/Berlin DST
@@ -25,13 +27,15 @@
 #       the next holiday integrated) and the compact countdown tile, plus the
 #       waste tile when muell_file is supplied; an optional third row holds the
 #       config-gated ÖPNV, air-quality and NAS tiles (slot priority ÖPNV > Luft > NAS,
-#       max two drawn); "oepnv" is the ÖPNV detail view (third nav tab, only
-#       when oepnv_on=1) with one section per configured stop; "today" shows
+#       max two drawn); "oepnv" is the ÖPNV detail view (own view opened from
+#       the home tile, only when oepnv_on=1) with one section per configured
+#       stop, listing all directions; "today" shows
 #       one full-width weather tile with all details inside plus two hourly rows;
 #       "10d" is the 10-day detail view; "muell" shows the waste calendar as
 #       month pages (all appointments of muell.ics, one month per page, no
-#       weather data needed). Detail views carry a navigation row with a
-#       "‹ Übersicht" back link ("today"/"10d" plus the Heute/10 Tage tabs).
+#       weather data needed). The weather detail views carry a navigation row
+#       with a "‹ Übersicht" back link plus the Heute/10 Tage tabs; "oepnv" and
+#       "muell" have their own nav row with just the back link.
 #       loop.sh owns the view state, the countdown index, the waste month
 #       offset and the tap zones.
 # The layout is the original 600x800 design scaled to the Paperwhite's panel:
@@ -188,34 +192,24 @@ function header(   mins, stamp) {
     box(36, 87, 1000, 2, "B")
 }
 
-# Navigation row of the detail views: "‹ Übersicht" back link on the left, then
-# the Heute/10 Tage tabs and — when loop.sh passes oepnv_on=1 — a third "ÖPNV"
-# tab. loop.sh maps taps in the band y=NAV_TOP..NAV_BOTTOM to x < NAV_BACK_X ->
-# home and then the tab zones; the boundaries must equal NBX/N2/N3 (BEGIN),
-# which mirror loop.sh's NAV_BACK_X/NAV_TAB2_X/NAV_TAB3_X (N3=99999 without
-# ÖPNV disables the third zone on both sides). The active tab is bold with an
+# Navigation row of the weather detail views: "‹ Übersicht" back link on the
+# left, then the Heute/10 Tage tabs. The ÖPNV and muell detail views have their
+# own nav row with just the back link (no tabs) and are opened from their home
+# tiles. loop.sh maps taps in the band y=NAV_TOP..NAV_BOTTOM to x < NAV_BACK_X
+# -> home and then the tab zones; the boundaries must equal NBX/NMX (BEGIN),
+# which mirror loop.sh's NAV_BACK_X/NAV_MID_X. The active tab is bold with an
 # underline centred in its zone.
-function nav(   act, r10d, z10d) {
+function nav(   act) {
     text("B", 38, 36, 772, 109, "", "‹ Übersicht")
     if (view == "today") act = 1
     else if (view == "10d") act = 2
-    else if (view == "oepnv") act = 3
     else act = 0
-    # "10 Tage" is the last visible tab without ÖPNV (right margin 36) and the
-    # middle tab with ÖPNV (right margin up to N3); z10d is its zone's right edge.
-    r10d = (oepnv_on ? 1072 - N3 : 36)
-    z10d = (oepnv_on ? N3 : 1036)
-    if (act == 1) text("B", 40, NBX, 1072 - N2, 109, "c", "Heute")
-    else text("R", 40, NBX, 1072 - N2, 109, "cg", "Heute")
-    if (act == 2) text("B", 40, N2, r10d, 109, "c", "10 Tage")
-    else text("R", 40, N2, r10d, 109, "cg", "10 Tage")
-    if (oepnv_on) {
-        if (act == 3) text("B", 40, N3, 36, 109, "c", "ÖPNV")
-        else text("R", 40, N3, 36, 109, "cg", "ÖPNV")
-    }
-    if (act == 1) box(int((NBX + N2) / 2) - 125, 163, 250, 7, "B")
-    else if (act == 2) box(int((N2 + z10d) / 2) - 125, 163, 250, 7, "B")
-    else if (act == 3 && oepnv_on) box(int((N3 + 1036) / 2) - 125, 163, 250, 7, "B")
+    if (act == 1) text("B", 40, NBX, 1072 - NMX, 109, "c", "Heute")
+    else text("R", 40, NBX, 1072 - NMX, 109, "cg", "Heute")
+    if (act == 2) text("B", 40, NMX, 36, 109, "c", "10 Tage")
+    else text("R", 40, NMX, 36, 109, "cg", "10 Tage")
+    if (act == 1) box(int((NBX + NMX) / 2) - 125, 163, 250, 7, "B")
+    else if (act == 2) box(int((NMX + 1036) / 2) - 125, 163, 250, 7, "B")
     box(36, 170, 1000, 2, "B")
 }
 
@@ -802,12 +796,15 @@ function oepnv_parse(s,   json, rest, i, rec, body, j, p, placepart, n, dep, sch
     dep_n[s] = n
 }
 
-# ÖPNV detail view (third nav tab): one section per configured stop with up to
-# three departures — line bold left, headsign, realtime dot, time (bold with
-# dot when realtime, grey for plan time) and "+N" delay. Works without weather
-# data. Footer carries the Transitous source line (policy requirement).
-function oepnv_view(   s, i, n, ty, ry, mins, stamp) {
-    nav()
+# ÖPNV detail view (own view, opened from the home tile like the muell view):
+# one section per configured stop with up to three departures — line bold left,
+# headsign, realtime dot, time (bold with dot when realtime, grey for plan
+# time) and "+N" delay. Shows ALL directions (no filter — the home tile filters).
+# Works without weather data. Footer carries the Transitous source line (policy
+# requirement). Nav row is own layout: only the back link, no weather tabs.
+function oepnv_view(   s, i, n, ty, ry, mins, stamp, iname) {
+    text("B", 38, 36, 772, 109, "", "‹ Übersicht")
+    box(36, 170, 1000, 2, "B")
     text("B", 44, 36, 700, 200, "", "Abfahrten")
     if (oepnv_stand != "") {
         mins = (int(oepnv_stand / 100) * 60 + oepnv_stand % 100 + int(offset / 60) + 1440) % 1440
@@ -822,7 +819,12 @@ function oepnv_view(   s, i, n, ty, ry, mins, stamp) {
     }
     for (s = 1; s <= nstops && s <= 2; s++) {
         ty = (s == 1 ? 262 : 622)
-        text("B", 36, 36, 536, ty, "", stop_label[s])
+        # mode icon before the section label; the label gets the full width
+        # right of it (long stop names must not run into the screen edge)
+        if (stop_mode[s] == "TRAM") iname = "tram-48"
+        else iname = "bus-48"
+        img(iname, 36, ty - 6)
+        text("B", 36, 96, 36, ty, "", stop_label[s])
         box(36, ty + 50, 1000, 2, "B")
         n = dep_n[s]; if (n > 3) n = 3
         if (n == 0) {
@@ -846,13 +848,15 @@ function oepnv_view(   s, i, n, ty, ry, mins, stamp) {
 }
 
 # ÖPNV home tile (third row, 490x380 at y=AY): title + stand stamp, then per
-# configured stop the label and the NEXT departure as a two-line row (line +
-# time + delay, headsign full-width below — single-line rows would let long
-# headsigns run into the time column). Footer with the source line. x is the
+# configured stop a mode icon (tram-48/bus-48) with the label, and the NEXT
+# MATCHING departure as ONE row (line bold 48 px + short direction + time 38 px
+# + delay). Directions are filtered by stop_filter[s]
+# (case-insensitive substring on the headsign, from config via loop.sh -v);
+# empty filter shows the next departure regardless of direction. The detail
+# view lists all directions unfiltered. Footer with the source line. x is the
 # slot position from home_view; when enabled ÖPNV always takes the LEFT slot
-# (loop.sh's OEPNV_TILE tap zone relies on that). The full departure list is
-# on the oepnv view.
-function oepnv_tile(x,   L, R, s, ry, mins, stamp, ts, tf) {
+# (loop.sh's OEPNV_TILE tap zone relies on that).
+function oepnv_tile(x,   L, R, s, ry, mins, stamp, ts, tf, i, idx, iname, hs, p) {
     frame(x, AY, AW, AH, TT)
     L = x + 20; R = 1072 - (x + AW - 20)
     text("B", 44, L, R, AY + 14, "", "ÖPNV")
@@ -869,25 +873,41 @@ function oepnv_tile(x,   L, R, s, ry, mins, stamp, ts, tf) {
         text("R", 24, L, R, AY + 164, "g", "Aktualisierung über WLAN.")
         return
     }
-    ry = AY + 84
+    ry = AY + 80
     for (s = 1; s <= nstops && s <= 2; s++) {
-        text("R", 24, L, R, ry, "g", stop_label[s])
-        ry += 32
-        if (dep_n[s] == 0) {
-            text("R", 24, L, R, ry, "g", "Keine Abfahrten")
-            ry += 34
+        # mode icon + label row (icon 48 px, label vertically centred beside it)
+        if (stop_mode[s] == "TRAM") iname = "tram-48"
+        else iname = "bus-48"
+        img(iname, x + 20, ry)
+        text("R", 24, x + 78, R, ry + 12, "g", stop_label[s])
+        ry += 52
+        # first departure matching the direction filter (empty filter = next)
+        idx = 0
+        for (i = 1; i <= dep_n[s]; i++) {
+            if (idx == 0 && (stop_filter[s] == "" || \
+                index(tolower(dep_head[s, i]), tolower(stop_filter[s])) > 0))
+                idx = i
+        }
+        if (idx == 0) {
+            if (dep_n[s] == 0) text("R", 24, L, R, ry, "g", "Keine Abfahrten")
+            else text("R", 22, L, R, ry, "g", "Keine Abfahrt nach " stop_filter[s])
+            ry += 60
             continue
         }
-        # next departure: line + time + delay on one row ...
-        text("B", 30, L, R, ry, "", dep_line[s, 1])
-        ts = (dep_rt[s, 1] ? "B" : "R"); tf = (dep_rt[s, 1] ? "" : "g")
-        text(ts, 30, x + 330, 1072 - (x + 420), ry, tf, dep_time[s, 1])
-        if (dep_delay[s, 1] >= 1)
-            text("R", 20, x + 424, R, ry + 6, "g", "+" dep_delay[s, 1])
-        ry += 38
-        # ... and the headsign full-width below (long names stay inside)
-        text("R", 22, L, R, ry, "g", dep_head[s, 1])
-        ry += 40
+        # ONE row: line (bold 48 px) + short direction + time (38 px) + delay.
+        # The direction is cut at " über " so long headsigns cannot run into
+        # the time column — byte-safe via index/substr (no length(), host and
+        # busybox agree). The full headsign stays on the detail view.
+        text("B", 48, L, R, ry, "", dep_line[s, idx])
+        hs = dep_head[s, idx]
+        p = index(hs, " über ")
+        if (p > 0) hs = substr(hs, 1, p - 1)
+        text("R", 22, x + 110, 724, ry + 14, "g", hs)
+        ts = (dep_rt[s, idx] ? "B" : "R"); tf = (dep_rt[s, idx] ? "" : "g")
+        text(ts, 38, x + 320, 622, ry + 6, tf, dep_time[s, idx])
+        if (dep_delay[s, idx] >= 1)
+            text("R", 20, x + 428, R, ry + 12, "g", "+" dep_delay[s, idx])
+        ry += 60
     }
     text("R", 20, L, R, AY + 334, "g", "Daten: transitous.org/sources")
 }
@@ -1051,11 +1071,9 @@ BEGIN {
     # the slots by priority (ÖPNV > Luft > NAS, max two drawn).
     AY = 980; AW = 490; AH = 380
     # Detail navigation row: loop.sh's NAV_BACK_X/NAV_MID_X must match NBX/NMX.
-    # With oepnv_on=1 there is a third "ÖPNV" tab: zones [NBX,N2] Heute,
-    # [N2,N3] 10 Tage, [N3,1036] ÖPNV — loop.sh's NAV_TAB2_X/NAV_TAB3_X must
-    # match N2/N3 (N3=99999 without ÖPNV disables the third zone on both sides).
+    # Two tabs only (Heute/10 Tage); the ÖPNV detail view has its own nav row
+    # with just the back link (like the muell view), opened via its home tile.
     NBX = 300; NMX = 668
-    if (oepnv_on) { N2 = 545; N3 = 790 } else { N2 = NMX; N3 = 99999 }
     split("Montag Dienstag Mittwoch Donnerstag Freitag Samstag Sonntag", dayname, " ")
     split("Januar Februar März April Mai Juni Juli August September Oktober November Dezember", monname, " ")
 }
@@ -1130,6 +1148,10 @@ FILENAME == nas_file {
 # Transitous JSON reply (compact single line). Every line ends in next so it
 # never reaches the weather rules below. The JSON is parsed in oepnv_parse()
 # (busybox-safe: index/substr only, no capture groups).
+# oepnv_filter_tram/oepnv_filter_bus (from loop.sh -v, config values) select
+# which directions the HOME TILE shows: a departure matches when its headsign
+# contains the filter word (case-insensitive substring). Empty filter = show
+# the next departure regardless of direction. The detail view never filters.
 FILENAME == oepnv_file {
     if ($0 ~ /^stand,/) { oepnv_stand = substr($0, 7); next }
     if ($0 ~ /^stop,/) {
@@ -1138,6 +1160,8 @@ FILENAME == oepnv_file {
         oepnv_c = index(oepnv_rest, ",")
         stop_mode[nstops] = substr(oepnv_rest, 1, oepnv_c - 1)
         stop_label[nstops] = substr(oepnv_rest, oepnv_c + 1)
+        if (stop_mode[nstops] == "TRAM") stop_filter[nstops] = oepnv_filter_tram
+        else stop_filter[nstops] = oepnv_filter_bus
         next
     }
     if (nstops > 0) oepnv_json[nstops] = oepnv_json[nstops] " " $0

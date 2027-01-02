@@ -29,6 +29,11 @@ OPEN_METEO_URL="http://api.open-meteo.com/v1/forecast?latitude=$LAT&longitude=$L
 # OEPNV_STOP_ID_BUS="de-DELFI_de:example:bus"
 # OEPNV_LABEL_TRAM="Beispielhaltestelle · Tram"
 # OEPNV_LABEL_BUS="Beispielhaltestelle · Bus"
+# Direction filter for the HOME TILE only (the detail view always lists all
+# directions): a departure is shown when its headsign contains the word
+# (case-insensitive substring). Empty = next departure regardless of direction.
+# OEPNV_FILTER_TRAM="Stadtmitte"
+# OEPNV_FILTER_BUS="Hauptbahnhof"
 # OEPNV_USER_AGENT="kindle-dashboard/0.2 (+https://github.com/TheYeshir13/kindle-dashboard)"
 # Runtime file (gitignored): oepnv.txt (+ .new/.json temps) — override with
 # OEPNV_FILE if needed. Third-row slot priority on home: ÖPNV > Luft > NAS

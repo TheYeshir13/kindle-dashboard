@@ -13,8 +13,9 @@ Termine, Kalender und Haltestellen-IDs werden nicht hier versioniert.
 - `home`: Wetter-, Datums-, Countdown- und Abfall-Kachel. Mit aktivierter
   Config kommt eine optionale dritte Kachelreihe hinzu (ÖPNV, Luftqualität,
   NAS-Status — Slot-Priorität ÖPNV > Luft > NAS, maximal zwei Kacheln).
-- `oepnv`: optionale Abfahrts-Detailansicht (dritter Tab in der Nav-Zeile,
-  nur wenn mindestens eine ÖPNV-Haltestelle konfiguriert ist).
+- `oepnv`: optionale Abfahrts-Detailansicht (eigene View, geöffnet per Tap auf
+  die ÖPNV-Kachel — wie `muell`, nur wenn mindestens eine Haltestelle
+  konfiguriert ist).
 - `today`: aktuelle Details, 14 Stunden in 1-h-Schritten sowie UV-, Sonnen-
   und Mond-Kacheln.
 - `10d`: Zehn-Tage-Übersicht.
@@ -136,16 +137,21 @@ Stamm-ID ohne Steig wird mit HTTP 404 abgelehnt). Standardmäßig aus.
   ob der alte Kindle-Stack (curl 7.61.0/OpenSSL 1.0.2q) das zuverlässig
   aufbaut, ist vor der produktiven Nutzung mit dem `OEPNV-PROBE` auf dem
   Gerät zu verifizieren. `OEPNV_BASE_URL` ist überschreibbar.
-- **Anzeige:** eigene View `oepnv` (dritter Tab „ÖPNV“ in der Nav-Zeile) mit
-  einem Abschnitt pro Haltestelle und bis zu drei Abfahrten — Linie fett,
-  Richtung, Echtzeit-Zeit fett mit Punkt bzw. Planzeit grau, Verspätung als
-  „+N“ (Differenz Ist − Plan). Ausfälle (`cancelled`, `tripCancelled`,
-  `place.cancelled`) werden herausgefiltert. Dazu eine kompakte **Kachel auf
-  `home`** (linker Slot der dritten Reihe, Tap öffnet die View) mit der
-  **nächsten Abfahrt je Haltestelle** — Linie und Zeit in einer Zeile, die
-  Richtung zweizeilig darunter in voller Kachelbreite (so können lange
-  Richtungsangaben nicht in die Zeitspalte laufen); die volle Liste steht
-  auf der View. Zeiten werden von UTC nach Europe/Berlin
+- **Anzeige:** eigene View `oepnv` (Tap auf die Kachel, Navigation nur mit
+  „‹ Übersicht“ wie bei `muell` — kein Tab in der Wetter-Navigation) mit
+  Modus-Symbol und einem Abschnitt pro Haltestelle und bis zu drei Abfahrten
+  — Linie fett, Richtung, Echtzeit-Zeit fett mit Punkt bzw. Planzeit grau,
+  Verspätung als „+N“ (Differenz Ist − Plan). Ausfälle (`cancelled`,
+  `tripCancelled`, `place.cancelled`) werden herausgefiltert. Die View listet
+  **alle Richtungen** mit vollem Zieltext. Dazu eine kompakte **Kachel auf
+  `home`** (linker Slot der dritten Reihe, Tap öffnet die View) mit Modus-Symbol
+  (Tram/Bus, 48 px) und der **nächsten passenden Abfahrt je Haltestelle** in
+  einer Zeile: Linie groß und fett, Richtung danebenstehend (am „ über “
+  gekürzt, damit lange Ziele nicht in die Zeitspalte laufen — der volle Text
+  steht auf der View), Zeit und „+N“ rechts. Auf der Kachel filtert
+  `OEPNV_FILTER_TRAM`/`OEPNV_FILTER_BUS` die Richtungen
+  (Fall-unabhängiger Substring auf der Zielanzeige; leer = nächste Abfahrt
+  egal wohin). Zeiten werden von UTC nach Europe/Berlin
   umgerechnet (vorhandenes `berlin_offset`); „Stand HH:MM“ zeigt das
   Datenalter, nach einem Fehlschlag „Offline · Stand HH:MM“ mit dem letzten
   guten Stand (all-or-nothing pro Refresh).

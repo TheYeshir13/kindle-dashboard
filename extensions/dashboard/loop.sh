@@ -40,9 +40,10 @@ SWIPE_MIN=40                # horizontal px distance for a swipe vs. a tap (obse
 HOME_ZONE="393 94"          # touching the place name (left of x=393, above y=94) goes Home
 NAV_TOP=94                  # detail views: navigation band from y=NAV_TOP (must equal
 NAV_BOTTOM=177              # HOME_ZONE's y) to here: x < NAV_BACK_X -> "‹ Übersicht",
-NAV_BACK_X=300              # then the tabs "Heute"/"10 Tage" (and "ÖPNV" when oepnv_on=1).
-NAV_MID_X=668               # tab boundaries without ÖPNV (must match NBX/NMX in render.awk);
-                            # with ÖPNV the boundaries are NAV_TAB2_X/NAV_TAB3_X (see below)
+NAV_BACK_X=300              # then the tabs "Heute"/"10 Tage" (weather views only;
+NAV_MID_X=668               # tab boundary, must match NBX/NMX in render.awk).
+                            # The "oepnv" and "muell" views have no tabs: in their
+                            # nav band only the back link is active.
 WEATHER_TILE="36 110 490 510"  # home: weather tile as x y w h; a tap inside opens "today".
                             # (must match TX1/TY/TW/TH in render.awk)
 COUNTDOWN_TILE="36 640 490 320"  # home: compact countdown tile as x y w h; a tap on the
@@ -59,7 +60,8 @@ NAS_URL=""                  # optional NAS status tile on home (third row right)
                             # line = short state word, then detail lines), fetched
                             # every refresh. Empty = no tile.
 NAS_LABEL="NAS"             # title of the NAS tile
-# Optional ÖPNV departures card (home tile + "oepnv" detail view, third nav tab).
+# Optional ÖPNV departures card (home tile + own "oepnv" detail view, opened
+# from the tile like the muell view — no tab in the weather navigation).
 # Real stop IDs stay in the private config.local.sh; empty = no ÖPNV at all.
 # Fetched every refresh inside the Wi-Fi window (2 requests, n=5), never at
 # NIGHT. https by default: the Kindle's old TLS stack is the known risk — the
@@ -68,6 +70,9 @@ OEPNV_STOP_ID_TRAM=""       # e.g. tram stop ID (DELFI/Transitous, with platform
 OEPNV_STOP_ID_BUS=""        # e.g. bus stop ID; either may stay empty
 OEPNV_LABEL_TRAM="Tram"     # section title on card/view (private config sets real names)
 OEPNV_LABEL_BUS="Bus"
+OEPNV_FILTER_TRAM=""        # home tile only: show departures whose headsign contains
+OEPNV_FILTER_BUS=""         # this word (case-insensitive). Empty = next departure
+                            # regardless of direction. Detail view always unfiltered.
 OEPNV_BASE_URL="https://api.transitous.org/api/v6/stoptimes"
 OEPNV_USER_AGENT="kindle-dashboard/0.2 (+https://github.com/TheYeshir13/kindle-dashboard)"
 OEPNV_TILE="36 980 490 380"  # home: ÖPNV tile as x y w h; a tap inside opens "oepnv".
@@ -116,15 +121,9 @@ nas_on=0
 if [ -n "$NAS_URL" ]; then nas_on=1; fi
 
 # Optional ÖPNV fetch (config OEPNV_STOP_ID_TRAM/BUS): at least one stop ID
-# enables card, view and the third nav tab. Nav tab boundaries must match
-# NBX/N2/N3 in render.awk (two tabs without ÖPNV, three with).
+# enables card and the own "oepnv" detail view (opened from the home tile).
 oepnv_on=0
 if [ -n "$OEPNV_STOP_ID_TRAM" ] || [ -n "$OEPNV_STOP_ID_BUS" ]; then oepnv_on=1; fi
-if [ "$oepnv_on" = 1 ]; then
-    NAV_TAB2_X=545; NAV_TAB3_X=790
-else
-    NAV_TAB2_X=$NAV_MID_X; NAV_TAB3_X=99999
-fi
 
 # Create an optional input without ever truncating an existing path. Only
 # readable regular files and the explicit /dev/null fallback are accepted.
@@ -495,14 +494,18 @@ while :; do
                         redraw=1
                         echo "$(date) waste month offset -> $mw"
                     fi
+                elif [ "$view" = oepnv ]; then
+                    # own detail view (opened from the home tile): nav band has
+                    # only the back link, the body has no tap zones
+                    if [ "$ty" -ge "$NAV_TOP" ] && [ "$ty" -lt "$NAV_BOTTOM" ]; then
+                        [ "$tx" -lt "$NAV_BACK_X" ] && newview=home
+                    fi
                 elif [ "$ty" -ge "$NAV_TOP" ] && [ "$ty" -lt "$NAV_BOTTOM" ]; then
-                    # tab boundaries mirror render.awk's NBX/N2/N3 (two tabs
-                    # without ÖPNV, three with; NAV_TAB3_X=99999 disables the
-                    # ÖPNV zone when oepnv_on=0)
+                    # weather detail views: back link, then the Heute/10 Tage
+                    # tabs (boundaries mirror render.awk's NBX/NMX)
                     if [ "$tx" -lt "$NAV_BACK_X" ]; then newview=home
-                    elif [ "$tx" -lt "$NAV_TAB2_X" ]; then newview=today
-                    elif [ "$tx" -lt "$NAV_TAB3_X" ]; then newview=10d
-                    else newview=oepnv; fi
+                    elif [ "$tx" -lt "$NAV_MID_X" ]; then newview=today
+                    else newview=10d; fi
                 fi
                 echo "$(date) tap (x=$tx y=$ty) on $view -> $newview"
             fi
@@ -552,6 +555,7 @@ while :; do
             -v air_file="$AIR_FILE" -v air_on="$air_on" \
             -v nas_file="$NAS_FILE" -v nas_on="$nas_on" -v nas_stale="$nas_stale" -v nas_label="$NAS_LABEL" \
             -v oepnv_file="$OEPNV_FILE" -v oepnv_on="$oepnv_on" -v oepnv_stale="$oepnv_stale" \
+            -v oepnv_filter_tram="$OEPNV_FILTER_TRAM" -v oepnv_filter_bus="$OEPNV_FILTER_BUS" \
             -f "$DIR/render.awk" "$DIR/weather.csv" "$DATES_FILE" "$MUELL_FILE" "$AIR_FILE" "$NAS_FILE" "$OEPNV_FILE" > "$DIR/screen.new"
         # A full e-ink redraw costs battery: skip it when the screen would come out the
         # same (the "Aktualisiert" time alone doesn't count; the view always does).

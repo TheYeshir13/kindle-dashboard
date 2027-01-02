@@ -544,22 +544,24 @@ stop,TRAM,Beispielhaltestelle · Tram
 stop,BUS,Beispielhaltestelle · Bus
 {"stopTimes":[{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:2","departure":"2026-11-04T20:12:00Z","scheduledDeparture":"2026-11-04T20:12:00Z","cancelled":false},"mode":"BUS","realTime":false,"headsign":"Hauptbahnhof ZOB","routeShortName":"7","displayName":"7","cancelled":false,"tripCancelled":false},{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:2","departure":"2026-11-04T20:44:00Z","scheduledDeparture":"2026-11-04T20:41:00Z","cancelled":false},"mode":"BUS","realTime":true,"headsign":"Südviertel","routeShortName":"7","displayName":"7","cancelled":false,"tripCancelled":false},{"place":{"name":"Beispielhaltestelle","stopId":"de-DELFI_de:example:2","departure":"2026-11-04T21:03:00Z","scheduledDeparture":"2026-11-04T21:03:00Z","cancelled":false},"mode":"BUS","realTime":false,"headsign":"Gestrichen","routeShortName":"9","displayName":"9","cancelled":false,"tripCancelled":true}]}
 EOF
-oepnv_render() {  # $1 = view, $2 = oepnv file, $3 = oepnv_on, $4 = oepnv_stale
+oepnv_render() {  # $1 = view, $2 = oepnv file, $3 = oepnv_on, $4 = oepnv_stale, $5/$6 = direction filters
     awk -v place=Beispielstadt -v batt=87 -v view="$1" -v epoch=1793821500 \
         -v oepnv_file="$2" -v oepnv_on="${3:-1}" -v oepnv_stale="${4:-0}" \
+        -v oepnv_filter_tram="${5:-}" -v oepnv_filter_bus="${6:-}" \
         -f render.awk "$DATE_DIR/weather.csv" "$2"
 }
 oeview=$(oepnv_render oepnv "$DATE_DIR/oepnv.txt")
-# Nav row with the third tab: zones [300,545] Heute, [545,790] 10 Tage,
-# [790,1036] ÖPNV (active, bold + underline centred at (790+1036)/2-125=788).
-expect "$oeview" "T|R|40|300|527|109|cg|Heute"
-expect "$oeview" "T|R|40|545|282|109|cg|10 Tage"
-expect "$oeview" "T|B|40|790|36|109|c|ÖPNV"
-expect "$oeview" "R|788|163|250|7|B"
+# Own nav row (like the muell view): only the back link + rule, no weather tabs.
+expect "$oeview" "T|B|38|36|772|109||‹ Übersicht"
+expect "$oeview" "R|36|170|1000|2|B"
+absent "$oeview" "T|R|40|300|527|109|cg|Heute"
+absent "$oeview" "10 Tage"
+absent "$oeview" "T|B|40|790|36|109|c|ÖPNV"
 expect "$oeview" "T|B|44|36|700|200||Abfahrten"
 expect "$oeview" "T|R|28|700|36|212|g|Stand 20:52"   # 19:52 UTC + 3600 s
-# Stop 1 section: title, rule, three rows (the place.cancelled one is filtered)
-expect "$oeview" "T|B|36|36|536|262||Beispielhaltestelle · Tram"
+# Stop 1 section: mode icon + title, rule, three rows (place.cancelled filtered)
+expect "$oeview" "I|tram-48|36|256"
+expect "$oeview" "T|B|36|96|36|262||Beispielhaltestelle · Tram"
 expect "$oeview" "R|36|312|1000|2|B"
 expect "$oeview" "T|B|44|56|900|336||1"               # line bold left
 expect "$oeview" "T|R|34|140|262|344||Stadtmitte über Hauptbahnhof"
@@ -571,7 +573,8 @@ expect "$oeview" "T|R|44|852|90|516|g|21:20"          # plan time: grey, no dot
 absent "$oeview" "R|826|532|14|14|B"                  # no dot on the plan row
 absent "$oeview" "Ausgefallen"                        # place.cancelled filtered
 # Stop 2 section at the fixed second position
-expect "$oeview" "T|B|36|36|536|622||Beispielhaltestelle · Bus"
+expect "$oeview" "I|bus-48|36|616"
+expect "$oeview" "T|B|36|96|36|622||Beispielhaltestelle · Bus"
 expect "$oeview" "R|36|672|1000|2|B"
 expect "$oeview" "T|R|44|852|90|696|g|21:12"          # plan time grey
 expect "$oeview" "T|B|44|852|90|786||21:44"           # realtime +3 bold
@@ -589,32 +592,36 @@ expect "$oestale" "T|B|28|700|36|212||Offline · Stand 20:52"
 oeempty=$(oepnv_render oepnv "$DATE_DIR/oepnv_empty.txt")
 expect "$oeempty" "T|B|38|36|772|109||‹ Übersicht"
 expect "$oeempty" "Noch keine Daten"
-# Disabled (oepnv_on=0): no third tab, no tile on home
-oeoff=$(oepnv_render oepnv "$DATE_DIR/oepnv.txt" 0)
-absent "$oeoff" "T|B|40|790|36|109|c|ÖPNV"
+# Disabled (oepnv_on=0): no tile on home; the weather nav keeps its two tabs
+oeoff=$(oepnv_render today "$DATE_DIR/oepnv.txt" 0)
 expect "$oeoff" "T|R|40|668|36|109|cg|10 Tage"        # two-tab layout unchanged
+absent "$oeoff" "ÖPNV"
 oeoffhome=$(oepnv_render home "$DATE_DIR/oepnv.txt" 0)
 absent "$oeoffhome" "R|36|980|490|380|B"
 absent "$oeoffhome" "ÖPNV"
-# Home tile (left slot — ÖPNV has the highest slot priority). Per stop the
-# NEXT departure as a two-line row (line+time+delay, headsign full-width
-# below) so long headsigns cannot run into the time column.
+# Home tile (left slot — ÖPNV has the highest slot priority). Per stop a mode
+# icon (48 px) with the label, then the NEXT departure as ONE row: line bold
+# 48 px + short direction (cut at " über ") + time 38 px + delay.
+# Row math: ry starts at AY+80=1060; per stop +52 (icon/label), +60 (row).
 oetile=$(oepnv_render home "$DATE_DIR/oepnv.txt")
 expect "$oetile" "R|36|980|490|380|B"
 expect "$oetile" "R|40|984|482|372|W"
 expect "$oetile" "T|B|44|56|566|994||ÖPNV"
 expect "$oetile" "T|R|22|286|566|1004|g|Stand 20:52"
 expect "$oetile" "R|52|1048|458|3|B"
-expect "$oetile" "T|R|24|56|566|1064|g|Beispielhaltestelle · Tram"
-expect "$oetile" "T|B|30|56|566|1096||1"
-expect "$oetile" "T|B|30|366|616|1096||20:55"
-expect "$oetile" "T|R|22|56|566|1134|g|Stadtmitte über Hauptbahnhof"
-expect "$oetile" "T|R|24|56|566|1174|g|Beispielhaltestelle · Bus"
-expect "$oetile" "T|B|30|56|566|1206||7"
-expect "$oetile" "T|R|30|366|616|1206|g|21:12"
-expect "$oetile" "T|R|22|56|566|1244|g|Hauptbahnhof ZOB"
+expect "$oetile" "I|tram-48|56|1060"
+expect "$oetile" "T|R|24|114|566|1072|g|Beispielhaltestelle · Tram"
+expect "$oetile" "T|B|48|56|566|1112||1"
+expect "$oetile" "T|R|22|146|724|1126|g|Stadtmitte"     # cut at " über "
+expect "$oetile" "T|B|38|356|622|1118||20:55"
+expect "$oetile" "I|bus-48|56|1172"
+expect "$oetile" "T|R|24|114|566|1184|g|Beispielhaltestelle · Bus"
+expect "$oetile" "T|B|48|56|566|1224||7"
+expect "$oetile" "T|R|22|146|724|1238|g|Hauptbahnhof ZOB"  # no " über ": full
+expect "$oetile" "T|R|38|356|622|1230|g|21:12"
 expect "$oetile" "T|R|20|56|566|1314|g|Daten: transitous.org/sources"
 absent "$oetile" "Nordstadt"
+absent "$oetile" "über Hauptbahnhof"                  # full headsign: detail view only
 oetileoff=$(oepnv_render home "$DATE_DIR/oepnv.txt" 1 1)
 expect "$oetileoff" "T|B|22|286|566|1004||Offline"
 # Tile delay path: first bus departure realtime +2 (sed variant of the fixture)
@@ -622,8 +629,29 @@ sed -e 's/"departure":"2026-11-04T20:12:00Z","scheduledDeparture":"2026-11-04T20
     -e 's/"mode":"BUS","realTime":false,"headsign":"Hauptbahnhof ZOB"/"mode":"BUS","realTime":true,"headsign":"Hauptbahnhof ZOB"/' \
     "$DATE_DIR/oepnv.txt" > "$DATE_DIR/oepnv_delay.txt"
 oedelay=$(oepnv_render home "$DATE_DIR/oepnv_delay.txt")
-expect "$oedelay" "T|B|30|366|616|1206||21:14"
-expect "$oedelay" "T|R|20|460|566|1212|g|+2"
+expect "$oedelay" "T|B|38|356|622|1230||21:14"
+expect "$oedelay" "T|R|20|464|566|1236|g|+2"
+# Direction filter (home tile only): the tram filter "nordstadt" (lowercase —
+# case-insensitive ASCII match) picks the SECOND departure, the bus filter
+# selects its matching one. Positions are unchanged; only the values differ.
+oeft=$(oepnv_render home "$DATE_DIR/oepnv.txt" 1 0 "nordstadt" "Südviertel")
+expect "$oeft" "T|B|48|56|566|1112||1"
+expect "$oeft" "T|R|22|146|724|1126|g|Nordstadt"
+expect "$oeft" "T|B|38|356|622|1118||21:05"           # Nordstadt: realtime +1
+expect "$oeft" "T|R|20|464|566|1124|g|+1"
+absent "$oeft" "Stadtmitte"                           # unfiltered next departure hidden
+expect "$oeft" "T|B|48|56|566|1224||7"
+expect "$oeft" "T|R|22|146|724|1238|g|Südviertel"
+expect "$oeft" "T|B|38|356|622|1230||21:44"           # Südviertel: realtime +3
+expect "$oeft" "T|R|20|464|566|1236|g|+3"
+absent "$oeft" "Hauptbahnhof ZOB"
+# Filter matching nothing: a hint instead of a departure row
+oefnone=$(oepnv_render home "$DATE_DIR/oepnv.txt" 1 0 "Gibtsnicht" "")
+expect "$oefnone" "T|R|22|56|566|1112|g|Keine Abfahrt nach Gibtsnicht"
+# The detail view ignores the filter: all directions stay listed
+oevf=$(oepnv_render oepnv "$DATE_DIR/oepnv.txt" 1 0 "nordstadt" "")
+expect "$oevf" "Stadtmitte über Hauptbahnhof"
+expect "$oevf" "Nordstadt"
 # Slot priority: with all three optional tiles enabled, ÖPNV takes the left
 # slot, Luftqualität the right one, and NAS is NOT drawn on home (max two).
 oeall3=$(awk -v place=Beispielstadt -v batt=87 -v view=home -v epoch=1793821500 \
@@ -692,16 +720,16 @@ pin render.awk 'TX1 = 36; TX2 = 546; TY = 110; TY2 = 190; TW = 490; TH = 510'
 pin render.awk 'CX = 36; CY = 640; CW = 490; CH = 320'
 pin render.awk 'MX = 546; MY = 640; MW = 490; MH = 320'
 pin render.awk 'AY = 980; AW = 490; AH = 380'
-pin render.awk 'if (oepnv_on) { N2 = 545; N3 = 790 } else { N2 = NMX; N3 = 99999 }'
 pin render.awk 'NBX = 300; NMX = 668'
 pin loop.sh 'OEPNV_TILE="36 980 490 380"'
 pin loop.sh 'OEPNV_STOP_ID_TRAM=""'
 pin loop.sh 'OEPNV_STOP_ID_BUS=""'
-pin loop.sh 'NAV_TAB2_X=545; NAV_TAB3_X=790'
+pin loop.sh 'OEPNV_FILTER_TRAM=""'
+pin loop.sh 'OEPNV_FILTER_BUS=""'
 pin loop.sh 'OEPNV_FILE=${OEPNV_FILE:-$DIR/oepnv.txt}'
 
 # Every referenced icon must exist as a PNG, or the device would show nothing.
-missing_icons=$(printf '%s\n' "$home" "$today" "$week" "$muell" "$muell_empty" "$mv0" "$mv1" "$mvm1" "$mvback" "$mv_nw" "$mv_stress" \
+missing_icons=$(printf '%s\n' "$home" "$today" "$week" "$muell" "$muell_empty" "$mv0" "$mv1" "$mvm1" "$mvback" "$mv_nw" "$mv_stress" "$oetile" "$oeft" \
     | awk -F'|' '$1 == "I" { print $2 }' | sort -u | while read -r name; do
         [ -f "icons/$name.png" ] || echo "$name"
       done)
@@ -709,7 +737,7 @@ missing_icons=$(printf '%s\n' "$home" "$today" "$week" "$muell" "$muell_empty" "
 
 # Everything must fit on the 1072x1448 screen (the waste tile renders are
 # included since the 36 px font sits close to the tile's bottom edge).
-printf '%s\n' "$home" "$today" "$week" "$dates" "$cd1" "$cd2" "$easter" "$christmas" "$empty_home" "$empty_today" "$empty_noepoch" "$empty_with_dates" "$muell" "$muell_empty" "$muell_old" "$muell_time" "$mv0" "$mv1" "$mvm1" "$mvwrap" "$mvback" "$mv_nw" "$mv_none" "$mv_stress" "$airhome" "$airnp" "$airstale" "$airempty" "$nashome" "$nasoff" "$nasempty" "$nasmany" "$bothhome" "$oeview" "$oestale" "$oeempty" "$oeoff" "$oetile" "$oetileoff" "$oedelay" "$oeall3" | awk -F'|' '
+printf '%s\n' "$home" "$today" "$week" "$dates" "$cd1" "$cd2" "$easter" "$christmas" "$empty_home" "$empty_today" "$empty_noepoch" "$empty_with_dates" "$muell" "$muell_empty" "$muell_old" "$muell_time" "$mv0" "$mv1" "$mvm1" "$mvwrap" "$mvback" "$mv_nw" "$mv_none" "$mv_stress" "$airhome" "$airnp" "$airstale" "$airempty" "$nashome" "$nasoff" "$nasempty" "$nasmany" "$bothhome" "$oeview" "$oestale" "$oeempty" "$oeoff" "$oetile" "$oetileoff" "$oedelay" "$oeft" "$oefnone" "$oevf" "$oeall3" | awk -F'|' '
     $1 == "R" { x = $2; y = $3; r = $2 + $4; b = $3 + $5 }
     $1 == "I" { n = split($2, p, "-"); w = h = p[n] + 0; if ($2 ~ /^dots/) { w = 197; h = 25 }
                 x = $3; y = $4; r = $3 + w; b = $4 + h }

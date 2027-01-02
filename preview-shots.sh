@@ -7,7 +7,7 @@ cd "$(dirname "$0")" || exit 1
 # Edge writes the file only with a Windows-style path on Windows and on some
 # builds only with the old --headless mode, not --headless=new.
 W=$(pwd -W 2>/dev/null || pwd)
-for v in home muell today 10d empty; do
+for v in home muell today 10d empty oepnv home-oepnv; do
     rm -f "preview-$v.png"
     shot=$(cygpath -w "$(pwd)/preview-$v.png" 2>/dev/null || echo "$W/preview-$v.png")
     "$EDGE" --headless --hide-scrollbars --window-size=1072,1448 \

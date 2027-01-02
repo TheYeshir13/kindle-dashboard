@@ -217,6 +217,52 @@ def waste_symbols(s):
     return d
 
 
+def transit_symbols(s):
+    """Mode symbols for the ÖPNV home tile, 48 px. Line style like the waste
+    symbols. Names carry a leading t (transit): tram is a boxy railcar with a
+    pantograph and a rail line, bus a wider rounded body without rail gear."""
+    d = {}
+
+    # Tram: body outline, two windows, pantograph on the roof, rail below
+    outer = polygon([(0.26, 0.30), (0.74, 0.30), (0.74, 0.74), (0.26, 0.74)])
+    inner = polygon([(0.26 + s, 0.30 + s), (0.74 - s, 0.30 + s),
+                     (0.74 - s, 0.74 - s), (0.26 + s, 0.74 - s)])
+    ops = [("ink", outer), ("erase", inner)]
+    ops.append(("ink", capsule(0.34, 0.40, 0.46, 0.40, s * 0.8)))   # window left
+    ops.append(("ink", capsule(0.54, 0.40, 0.66, 0.40, s * 0.8)))   # window right
+    ops.append(("ink", capsule(0.34, 0.54, 0.66, 0.54, s * 0.8)))   # lower window band
+    ops.append(("ink", capsule(0.50, 0.30, 0.50, 0.16, s)))         # pantograph stem
+    ops.append(("ink", capsule(0.36, 0.14, 0.64, 0.14, s)))         # pantograph bar
+    ops.append(("ink", capsule(0.50, 0.16, 0.40, 0.26, s * 0.8)))   # pantograph arm
+    ops.append(("ink", circle(0.36, 0.80, s * 0.9)))                # wheel left
+    ops.append(("ink", circle(0.64, 0.80, s * 0.9)))                # wheel right
+    ops.append(("ink", capsule(0.14, 0.92, 0.86, 0.92, s)))         # rail
+    d["tram"] = ops
+
+    # Bus: rounded body, destination-sign strip, three single windows, a
+    # double-door outline and two wheels — reads clearly next to the tram.
+    outer = polygon([(0.12, 0.30), (0.88, 0.30), (0.88, 0.72), (0.82, 0.78),
+                     (0.18, 0.78), (0.12, 0.72)])
+    inner = polygon([(0.12 + s, 0.30 + s), (0.88 - s, 0.30 + s), (0.88 - s, 0.72 - s),
+                     (0.82 - s, 0.78 - s), (0.18 + s, 0.78 - s), (0.12 + s, 0.72 - s)])
+    ops = [("ink", outer), ("erase", inner)]
+    ops.append(("ink", capsule(0.20, 0.38, 0.80, 0.38, s * 0.8)))   # destination sign
+    ops.append(("ink", capsule(0.18, 0.50, 0.32, 0.50, s * 0.8)))   # window 1
+    ops.append(("ink", capsule(0.38, 0.50, 0.52, 0.50, s * 0.8)))   # window 2
+    ops.append(("ink", capsule(0.58, 0.50, 0.72, 0.50, s * 0.8)))   # window 3
+    door = polygon([(0.76, 0.46), (0.84, 0.46), (0.84, 0.72), (0.76, 0.72)])
+    door_in = polygon([(0.76 + s * 0.7, 0.46 + s * 0.7), (0.84 - s * 0.7, 0.46 + s * 0.7),
+                       (0.84 - s * 0.7, 0.72 - s * 0.7), (0.76 + s * 0.7, 0.72 - s * 0.7)])
+    ops.append(("ink", door))                                        # door outline
+    ops.append(("erase", door_in))
+    ops.append(("ink", capsule(0.80, 0.48, 0.80, 0.70, s * 0.6)))   # door centre split
+    ops.append(("ink", circle(0.30, 0.84, s * 0.9)))                # wheel left
+    ops.append(("ink", circle(0.70, 0.84, s * 0.9)))                # wheel right
+    d["bus"] = ops
+
+    return d
+
+
 def precip(s, kind):
     ops = outline(lambda d: cloud(d, 0, -0.12), s)
     xs = (0.36, 0.53, 0.70)
@@ -328,6 +374,13 @@ def main():
             assert ink > 0, f"{name} came out blank"
             (OUT / f"{name}-{ws_size}.png").write_bytes(png(rows))
             print(f"{name}-{ws_size}.png")
+    ts_size, ts_stroke = 48, 3
+    for name, ops in transit_symbols(ts_stroke / ts_size).items():
+        rows = render(ops, ts_size)
+        ink = sum(255 - v for r in rows for v in r)
+        assert ink > 0, f"{name} came out blank"
+        (OUT / f"{name}-{ts_size}.png").write_bytes(png(rows))
+        print(f"{name}-{ts_size}.png")
 
 
 if __name__ == "__main__":
