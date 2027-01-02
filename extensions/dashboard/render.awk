@@ -894,7 +894,7 @@ function oepnv_tile(x,   L, R, s, ry, mins, stamp, ts, tf, i, idx, iname, hs, p)
             ry += 54
             continue
         }
-        # ONE row: line (bold 40 px) + short direction + time + delay.
+        # ONE row: line (bold 40 px) + short direction + time (38 px) + delay.
         # The direction is cut at " über " so long headsigns cannot run into
         # the time column — byte-safe via index/substr (no length(), host and
         # busybox agree). The full headsign stays on the detail view.
@@ -902,11 +902,11 @@ function oepnv_tile(x,   L, R, s, ry, mins, stamp, ts, tf, i, idx, iname, hs, p)
         hs = dep_head[s, idx]
         p = index(hs, " über ")
         if (p > 0) hs = substr(hs, 1, p - 1)
-        text("R", 22, x + 110, 712, ry + 8, "g", hs)
+        text("R", 22, x + 110, 724, ry + 10, "g", hs)
         ts = (dep_rt[s, idx] ? "B" : "R"); tf = (dep_rt[s, idx] ? "" : "g")
-        text(ts, 30, x + 330, 1072 - (x + 420), ry + 6, tf, dep_time[s, idx])
+        text(ts, 38, x + 320, 622, ry + 2, tf, dep_time[s, idx])
         if (dep_delay[s, idx] >= 1)
-            text("R", 20, x + 424, R, ry + 10, "g", "+" dep_delay[s, idx])
+            text("R", 20, x + 428, R, ry + 8, "g", "+" dep_delay[s, idx])
         ry += 54
     }
     text("R", 20, L, R, AY + 334, "g", "Daten: transitous.org/sources")

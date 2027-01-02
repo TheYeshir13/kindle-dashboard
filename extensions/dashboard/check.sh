@@ -612,13 +612,13 @@ expect "$oetile" "R|52|1048|458|3|B"
 expect "$oetile" "I|tram-48|56|1060"
 expect "$oetile" "T|R|24|114|566|1072|g|Beispielhaltestelle · Tram"
 expect "$oetile" "T|B|40|56|566|1112||1"
-expect "$oetile" "T|R|22|146|712|1120|g|Stadtmitte"     # cut at " über "
-expect "$oetile" "T|B|30|366|616|1118||20:55"
+expect "$oetile" "T|R|22|146|724|1122|g|Stadtmitte"     # cut at " über "
+expect "$oetile" "T|B|38|356|622|1114||20:55"
 expect "$oetile" "I|bus-48|56|1166"
 expect "$oetile" "T|R|24|114|566|1178|g|Beispielhaltestelle · Bus"
 expect "$oetile" "T|B|40|56|566|1218||7"
-expect "$oetile" "T|R|22|146|712|1226|g|Hauptbahnhof ZOB"  # no " über ": full
-expect "$oetile" "T|R|30|366|616|1224|g|21:12"
+expect "$oetile" "T|R|22|146|724|1228|g|Hauptbahnhof ZOB"  # no " über ": full
+expect "$oetile" "T|R|38|356|622|1220|g|21:12"
 expect "$oetile" "T|R|20|56|566|1314|g|Daten: transitous.org/sources"
 absent "$oetile" "Nordstadt"
 absent "$oetile" "über Hauptbahnhof"                  # full headsign: detail view only
@@ -629,21 +629,21 @@ sed -e 's/"departure":"2026-11-04T20:12:00Z","scheduledDeparture":"2026-11-04T20
     -e 's/"mode":"BUS","realTime":false,"headsign":"Hauptbahnhof ZOB"/"mode":"BUS","realTime":true,"headsign":"Hauptbahnhof ZOB"/' \
     "$DATE_DIR/oepnv.txt" > "$DATE_DIR/oepnv_delay.txt"
 oedelay=$(oepnv_render home "$DATE_DIR/oepnv_delay.txt")
-expect "$oedelay" "T|B|30|366|616|1224||21:14"
-expect "$oedelay" "T|R|20|460|566|1228|g|+2"
+expect "$oedelay" "T|B|38|356|622|1220||21:14"
+expect "$oedelay" "T|R|20|464|566|1226|g|+2"
 # Direction filter (home tile only): the tram filter "nordstadt" (lowercase —
 # case-insensitive ASCII match) picks the SECOND departure, the bus filter
 # selects its matching one. Positions are unchanged; only the values differ.
 oeft=$(oepnv_render home "$DATE_DIR/oepnv.txt" 1 0 "nordstadt" "Südviertel")
 expect "$oeft" "T|B|40|56|566|1112||1"
-expect "$oeft" "T|R|22|146|712|1120|g|Nordstadt"
-expect "$oeft" "T|B|30|366|616|1118||21:05"           # Nordstadt: realtime +1
-expect "$oeft" "T|R|20|460|566|1122|g|+1"
+expect "$oeft" "T|R|22|146|724|1122|g|Nordstadt"
+expect "$oeft" "T|B|38|356|622|1114||21:05"           # Nordstadt: realtime +1
+expect "$oeft" "T|R|20|464|566|1120|g|+1"
 absent "$oeft" "Stadtmitte"                           # unfiltered next departure hidden
 expect "$oeft" "T|B|40|56|566|1218||7"
-expect "$oeft" "T|R|22|146|712|1226|g|Südviertel"
-expect "$oeft" "T|B|30|366|616|1224||21:44"           # Südviertel: realtime +3
-expect "$oeft" "T|R|20|460|566|1228|g|+3"
+expect "$oeft" "T|R|22|146|724|1228|g|Südviertel"
+expect "$oeft" "T|B|38|356|622|1220||21:44"           # Südviertel: realtime +3
+expect "$oeft" "T|R|20|464|566|1226|g|+3"
 absent "$oeft" "Hauptbahnhof ZOB"
 # Filter matching nothing: a hint instead of a departure row
 oefnone=$(oepnv_render home "$DATE_DIR/oepnv.txt" 1 0 "Gibtsnicht" "")
