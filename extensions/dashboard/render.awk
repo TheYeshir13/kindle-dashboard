@@ -784,12 +784,17 @@ function oepnv_parse(s,   json, rest, i, rec, body, j, p, placepart, n, dep, sch
             tripcancelled = json_bool(pair, "tripCancelled")
         }
         if (pc || cancelled || tripcancelled) continue
+        dsecs = iso_secs(dep); ssecs = iso_secs(sched)
+        # Drop past departures (1 min grace): the WLAN-free redraws every
+        # OEPNV_RENDER_INTERVAL re-parse the same file, so tile and view keep
+        # showing the real next departures without a new fetch. With no epoch
+        # (host renders without a clock) nothing is dropped.
+        if (epoch != "" && dsecs + 60 < epoch) continue
         n++
         dep_line[s, n] = json_str(rec, "displayName")
         if (dep_line[s, n] == "") dep_line[s, n] = json_str(rec, "routeShortName")
         dep_head[s, n] = json_str(rec, "headsign")
         dep_rt[s, n] = json_bool(rec, "realTime")
-        dsecs = iso_secs(dep); ssecs = iso_secs(sched)
         dep_time[s, n] = local_hm(dsecs)
         dep_delay[s, n] = int((dsecs - ssecs) / 60 + (dsecs >= ssecs ? 0.5 : -0.5))
     }
@@ -797,7 +802,7 @@ function oepnv_parse(s,   json, rest, i, rec, body, j, p, placepart, n, dep, sch
 }
 
 # ÖPNV detail view (own view, opened from the home tile like the muell view):
-# one section per configured stop with up to three departures — line bold left,
+# one section per configured stop with up to four departures — line bold left,
 # headsign, realtime dot, time (bold with dot when realtime, grey for plan
 # time) and "+N" delay. Shows ALL directions (no filter — the home tile filters).
 # Works without weather data. Footer carries the Transitous source line (policy
@@ -818,7 +823,7 @@ function oepnv_view(   s, i, n, ty, ry, mins, stamp, iname) {
         text("R", 26, 36, 536, 346, "g", "Aktualisierung über WLAN.")
     }
     for (s = 1; s <= nstops && s <= 2; s++) {
-        ty = (s == 1 ? 262 : 622)
+        ty = (s == 1 ? 262 : 680)
         # mode icon before the section label; the label gets the full width
         # right of it (long stop names must not run into the screen edge)
         if (stop_mode[s] == "TRAM") iname = "tram-48"
@@ -826,13 +831,13 @@ function oepnv_view(   s, i, n, ty, ry, mins, stamp, iname) {
         img(iname, 36, ty - 6)
         text("B", 36, 96, 36, ty, "", stop_label[s])
         box(36, ty + 50, 1000, 2, "B")
-        n = dep_n[s]; if (n > 3) n = 3
+        n = dep_n[s]; if (n > 4) n = 4
         if (n == 0) {
             text("R", 30, 36, 536, ty + 74, "g", "Keine Abfahrten")
             continue
         }
         for (i = 1; i <= n; i++) {
-            ry = ty + 74 + (i - 1) * 90
+            ry = ty + 74 + (i - 1) * 88
             text("B", 44, 56, 900, ry, "", dep_line[s, i])
             text("R", 34, 140, 262, ry + 8, "", dep_head[s, i])
             if (dep_rt[s, i]) box(826, ry + 16, 14, 14, "B")
@@ -844,7 +849,7 @@ function oepnv_view(   s, i, n, ty, ry, mins, stamp, iname) {
     }
     box(36, 1330, 1000, 2, "B")
     text("R", 24, 36, 36, 1348, "cg", "Daten: transitous.org · Quellen und Bedingungen: transitous.org/sources")
-    text("R", 24, 36, 36, 1384, "cg", "Abfrage nur im stündlichen WLAN-Fenster · Zeiten in Europe/Berlin")
+    text("R", 24, 36, 36, 1384, "cg", "Abfrage im WLAN-Fenster · Zeiten in Europe/Berlin")
 }
 
 # ÖPNV home tile (third row, 490x380 at y=AY): title + stand stamp, then per

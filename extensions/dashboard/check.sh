@@ -567,23 +567,23 @@ expect "$oeview" "T|B|44|56|900|336||1"               # line bold left
 expect "$oeview" "T|R|34|140|262|344||Stadtmitte über Hauptbahnhof"
 expect "$oeview" "R|826|352|14|14|B"                  # realtime dot
 expect "$oeview" "T|B|44|852|90|336||20:55"           # 19:55 UTC -> 20:55 local, bold
-expect "$oeview" "T|B|44|852|90|426||21:05"           # realtime +1
-expect "$oeview" "T|R|24|990|36|438|g|+1"             # delay = departure - scheduled
-expect "$oeview" "T|R|44|852|90|516|g|21:20"          # plan time: grey, no dot
-absent "$oeview" "R|826|532|14|14|B"                  # no dot on the plan row
+expect "$oeview" "T|B|44|852|90|424||21:05"           # realtime +1 (row pitch 88)
+expect "$oeview" "T|R|24|990|36|436|g|+1"             # delay = departure - scheduled
+expect "$oeview" "T|R|44|852|90|512|g|21:20"          # plan time: grey, no dot
+absent "$oeview" "R|826|528|14|14|B"                  # no dot on the plan row
 absent "$oeview" "Ausgefallen"                        # place.cancelled filtered
-# Stop 2 section at the fixed second position
-expect "$oeview" "I|bus-48|36|616"
-expect "$oeview" "T|B|36|96|36|622||Beispielhaltestelle · Bus"
-expect "$oeview" "R|36|672|1000|2|B"
-expect "$oeview" "T|R|44|852|90|696|g|21:12"          # plan time grey
-expect "$oeview" "T|B|44|852|90|786||21:44"           # realtime +3 bold
-expect "$oeview" "T|R|24|990|36|798|g|+3"
+# Stop 2 section at the fixed second position (ty=680)
+expect "$oeview" "I|bus-48|36|674"
+expect "$oeview" "T|B|36|96|36|680||Beispielhaltestelle · Bus"
+expect "$oeview" "R|36|730|1000|2|B"
+expect "$oeview" "T|R|44|852|90|754|g|21:12"          # plan time grey
+expect "$oeview" "T|B|44|852|90|842||21:44"           # realtime +3 bold
+expect "$oeview" "T|R|24|990|36|854|g|+3"
 absent "$oeview" "Gestrichen"                         # tripCancelled filtered
 # Footer: Transitous source line (policy) + fetch-window note
 expect "$oeview" "R|36|1330|1000|2|B"
 expect "$oeview" "T|R|24|36|36|1348|cg|Daten: transitous.org · Quellen und Bedingungen: transitous.org/sources"
-expect "$oeview" "T|R|24|36|36|1384|cg|Abfrage nur im stündlichen WLAN-Fenster · Zeiten in Europe/Berlin"
+expect "$oeview" "T|R|24|36|36|1384|cg|Abfrage im WLAN-Fenster · Zeiten in Europe/Berlin"
 # Stale fetch: bold "Offline ·" prefix on the stand stamp
 oestale=$(oepnv_render oepnv "$DATE_DIR/oepnv.txt" 1 1)
 expect "$oestale" "T|B|28|700|36|212||Offline · Stand 20:52"
@@ -652,6 +652,13 @@ expect "$oefnone" "T|R|22|56|566|1112|g|Keine Abfahrt nach Gibtsnicht"
 oevf=$(oepnv_render oepnv "$DATE_DIR/oepnv.txt" 1 0 "nordstadt" "")
 expect "$oevf" "Stadtmitte über Hauptbahnhof"
 expect "$oevf" "Nordstadt"
+# Past departures are dropped on the WLAN-free redraws: at 20:00 UTC the 19:55
+# tram is gone and the tile shows the next one (Nordstadt) without a new fetch.
+oepast=$(awk -v place=Beispielstadt -v batt=87 -v view=home -v epoch=1793822400 \
+    -v oepnv_file="$DATE_DIR/oepnv.txt" -v oepnv_on=1 -v oepnv_stale=0 \
+    -f render.awk "$DATE_DIR/weather.csv" "$DATE_DIR/oepnv.txt")
+expect "$oepast" "T|R|22|146|724|1126|g|Nordstadt"
+absent "$oepast" "Stadtmitte"
 # Slot priority: with all three optional tiles enabled, ÖPNV takes the left
 # slot, Luftqualität the right one, and NAS is NOT drawn on home (max two).
 oeall3=$(awk -v place=Beispielstadt -v batt=87 -v view=home -v epoch=1793821500 \
@@ -690,13 +697,16 @@ printf '%s\n%s\n' "$today" "$empty_today" | awk -F'|' '
 printf '%s\n' "$week" | awk -F'|' '$1 == "R" && $4 >= 900 && $5 > 8 { print "unexpected wide box on 10d: " $0; bad = 1 } END { exit bad }' || fail=1
 
 # Battery scheduling from loop.sh: hourly refreshes, none at night, plus a local-midnight wake.
-eval "$(sed -n '/^utc_offset()/p;/^next_refresh()/,/^}/p;/^next_midnight()/,/^}/p' loop.sh)"
+# next_after is the generalized timer (interval as $2) behind next_refresh and the ÖPNV timers.
+eval "$(sed -n '/^utc_offset()/p;/^next_after()/,/^}/p;/^next_refresh()/,/^}/p;/^next_midnight()/,/^}/p' loop.sh)"
 DIR=$(mktemp -d); fixture > "$DIR/weather.csv"  # UTC+1
 INTERVAL=3600; NIGHT="23 6"
 same() { [ "$1" = "$2" ] || { echo "$3: got $1, want $2"; fail=1; }; }
 same "$(next_refresh 1793821500)" 1793825100 "20:45 local -> 21:45"
 same "$(next_refresh 1793827800)" 1793854800 "22:30 local -> 06:00 next morning"
 same "$(next_refresh 1793754000)" 1793768400 "02:00 local -> 06:00 same morning"
+same "$(next_after 1793821500 3600)" "$(next_refresh 1793821500)" "next_after matches next_refresh at 3600"
+same "$(next_after 1793829600 600)" 1793854800 "23:00 local + 10 min lands in NIGHT -> 06:00"
 NIGHT=""; same "$(next_refresh 1793827800)" 1793831400 "no night window -> 23:30"
 same "$(next_midnight 1793821500)" 1793833205 "20:45 local -> 00:00:05 next day"
 rm -rf "$DIR"
@@ -726,6 +736,8 @@ pin loop.sh 'OEPNV_STOP_ID_TRAM=""'
 pin loop.sh 'OEPNV_STOP_ID_BUS=""'
 pin loop.sh 'OEPNV_FILTER_TRAM=""'
 pin loop.sh 'OEPNV_FILTER_BUS=""'
+pin loop.sh 'OEPNV_FETCH_INTERVAL=1800'
+pin loop.sh 'OEPNV_RENDER_INTERVAL=600'
 pin loop.sh 'OEPNV_FILE=${OEPNV_FILE:-$DIR/oepnv.txt}'
 
 # Every referenced icon must exist as a PNG, or the device would show nothing.
@@ -737,7 +749,7 @@ missing_icons=$(printf '%s\n' "$home" "$today" "$week" "$muell" "$muell_empty" "
 
 # Everything must fit on the 1072x1448 screen (the waste tile renders are
 # included since the 36 px font sits close to the tile's bottom edge).
-printf '%s\n' "$home" "$today" "$week" "$dates" "$cd1" "$cd2" "$easter" "$christmas" "$empty_home" "$empty_today" "$empty_noepoch" "$empty_with_dates" "$muell" "$muell_empty" "$muell_old" "$muell_time" "$mv0" "$mv1" "$mvm1" "$mvwrap" "$mvback" "$mv_nw" "$mv_none" "$mv_stress" "$airhome" "$airnp" "$airstale" "$airempty" "$nashome" "$nasoff" "$nasempty" "$nasmany" "$bothhome" "$oeview" "$oestale" "$oeempty" "$oeoff" "$oetile" "$oetileoff" "$oedelay" "$oeft" "$oefnone" "$oevf" "$oeall3" | awk -F'|' '
+printf '%s\n' "$home" "$today" "$week" "$dates" "$cd1" "$cd2" "$easter" "$christmas" "$empty_home" "$empty_today" "$empty_noepoch" "$empty_with_dates" "$muell" "$muell_empty" "$muell_old" "$muell_time" "$mv0" "$mv1" "$mvm1" "$mvwrap" "$mvback" "$mv_nw" "$mv_none" "$mv_stress" "$airhome" "$airnp" "$airstale" "$airempty" "$nashome" "$nasoff" "$nasempty" "$nasmany" "$bothhome" "$oeview" "$oestale" "$oeempty" "$oeoff" "$oetile" "$oetileoff" "$oedelay" "$oeft" "$oefnone" "$oevf" "$oepast" "$oeall3" | awk -F'|' '
     $1 == "R" { x = $2; y = $3; r = $2 + $4; b = $3 + $5 }
     $1 == "I" { n = split($2, p, "-"); w = h = p[n] + 0; if ($2 ~ /^dots/) { w = 197; h = 25 }
                 x = $3; y = $4; r = $3 + w; b = $4 + h }

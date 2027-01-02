@@ -130,16 +130,23 @@ Stamm-ID ohne Steig wird mit HTTP 404 abgelehnt). Standardmäßig aus.
 
 - **Datenquelle:** Transitous (`https://api.transitous.org/api/v6/stoptimes`,
   MOTIS-2 auf DELFI-Open-Data). Pro konfigurierter Haltestelle ein Request
-  mit `n=5` **bei jedem Refresh im WLAN-Fenster** (2 Requests stündlich,
-  nachts keine — `NIGHT`), User-Agent `kindle-dashboard/0.2 (+repo-url)`
-  gemäß <https://transitous.org/api/>.
+  mit `n=5`, User-Agent `kindle-dashboard/0.2 (+repo-url)` gemäß
+  <https://transitous.org/api/>. **Eigener Rhythmus entkoppelt vom Wetter:**
+  der API-Fetch läuft standardmäßig alle **30 min** (`OEPNV_FETCH_INTERVAL`,
+  eigener kleiner WLAN-Zyklus zwischen den stündlichen Wetter-Refreshes,
+  ride-along wenn einer fällig ist), und alle **10 min** wird **ohne WLAN**
+  neu gezeichnet (`OEPNV_RENDER_INTERVAL`): vergangene Abfahrten werden dabei
+  lokal ausgeblendet, sodass Kachel und View immer die wirklich nächsten
+  Abfahrten zeigen (max. 10 min alt) — ohne die API öfter zu belasten.
+  Beide Timer respektieren `NIGHT`; `0` deaktiviert sie. Bei nur stündlichem
+  Wetter-Refresh ohne ÖPNV-Timer gilt das alte Ride-along-Verhalten.
 - **TLS-Vorbehalt:** Transitous antwortet auf plain http mit 301 auf https;
   ob der alte Kindle-Stack (curl 7.61.0/OpenSSL 1.0.2q) das zuverlässig
   aufbaut, ist vor der produktiven Nutzung mit dem `OEPNV-PROBE` auf dem
   Gerät zu verifizieren. `OEPNV_BASE_URL` ist überschreibbar.
 - **Anzeige:** eigene View `oepnv` (Tap auf die Kachel, Navigation nur mit
   „‹ Übersicht“ wie bei `muell` — kein Tab in der Wetter-Navigation) mit
-  Modus-Symbol und einem Abschnitt pro Haltestelle und bis zu drei Abfahrten
+  Modus-Symbol und einem Abschnitt pro Haltestelle und bis zu vier Abfahrten
   — Linie fett, Richtung, Echtzeit-Zeit fett mit Punkt bzw. Planzeit grau,
   Verspätung als „+N“ (Differenz Ist − Plan). Ausfälle (`cancelled`,
   `tripCancelled`, `place.cancelled`) werden herausgefiltert. Die View listet

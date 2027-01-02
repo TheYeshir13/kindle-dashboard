@@ -79,6 +79,16 @@ OEPNV_TILE="36 980 490 380"  # home: ÖPNV tile as x y w h; a tap inside opens "
                             # ÖPNV has the highest slot priority, so it always
                             # occupies the LEFT third-row slot when enabled
                             # (must match the slot geometry in render.awk)
+# ÖPNV runs on its own clock, decoupled from the hourly weather refresh:
+# OEPNV_FETCH_INTERVAL  = seconds between API fetches (own small Wi-Fi cycle
+#                         between weather refreshes; ride-along when a weather
+#                         refresh happens to be due). 0 = only ride-along.
+# OEPNV_RENDER_INTERVAL = seconds between WLAN-free redraws, which drop past
+#                         departures so the tile keeps showing the real next
+#                         one (screen.key still skips unchanged frames). 0 = off.
+# Both respect NIGHT. Defaults: fetch every 30 min, redraw every 10 min.
+OEPNV_FETCH_INTERVAL=1800
+OEPNV_RENDER_INTERVAL=600
 FONT=""                     # leave empty to pick a Kindle system font automatically
 FONT_BOLD=""
 GREY=BLACK                  # colour of secondary text: BLACK, or a grey from GRAY1 (darkest) to GRAYE
@@ -383,16 +393,20 @@ refresh() {
 
 utc_offset() { o=$(sed -n 2p "$DIR/weather.csv" 2>/dev/null | cut -d, -f4); echo "${o:-0}"; }
 
-# Epoch of the next weather refresh after epoch $1: INTERVAL later, or the end of NIGHT
-# if that falls inside it. Local time = UTC (the Kindle's clock) + the forecast's offset.
-next_refresh() {
-    set -- "$1" $NIGHT
-    awk -v n=$(($1 + INTERVAL)) -v off="$(utc_offset)" -v a="$2" -v b="$3" 'BEGIN {
+# Epoch of the next timer after epoch $1 with interval $2 seconds, shifted to
+# the end of NIGHT if it falls inside it. Local time = UTC (the Kindle's clock)
+# + the forecast's offset. next_refresh keeps the weather meaning.
+next_after() {
+    set -- "$1" "$2" $NIGHT
+    awk -v n=$(($1 + $2)) -v off="$(utc_offset)" -v a="$3" -v b="$4" 'BEGIN {
         l = n + off; h = int((l % 86400) / 3600)
         if (a != "" && (a > b ? h >= a || h < b : h >= a && h < b)) {
             t = l - l % 86400 + b * 3600; if (t <= l) t += 86400; n = t - off
         }
         printf "%d\n", n }'
+}
+next_refresh() {
+    next_after "$1" "$INTERVAL"
 }
 
 # A WLAN-free wake just after local midnight keeps holidays and countdowns current
@@ -429,6 +443,7 @@ suspend_until() {
 # next refresh. The watcher only reports raw tap positions; this loop maps them
 # to actions for the current view.
 view=home; cd=0; mw=0; touched=$(date +%s); due=0; midnight=0; stale=0; good_utc=""; fails=0; nas_stale=0; oepnv_stale=0
+oepnv_fetch_due=0; oepnv_render_due=0   # 0 = due immediately on the first loop pass
 # Optional inputs get a deliberate empty fallback instead of an unchecked error.
 if ! prepare_input "$DATES_FILE"; then DATES_FILE=/dev/null; fi
 if ! prepare_input "$MUELL_FILE"; then MUELL_FILE=/dev/null; fi
@@ -541,11 +556,31 @@ while :; do
         if [ "$newview" != "$view" ]; then view=$newview; redraw=1; fi
     fi
     if [ "$view" != home ] && [ $((now - touched)) -ge "$IDLE" ]; then view=home; redraw=1; fi
+    oepnv_fetched=0
     if [ "$now" -ge "$due" ]; then
         refresh
         due=$(next_refresh "$(date +%s)")
         midnight=$(next_midnight "$(date +%s)")
         echo "$(date) next refresh in $(((due - $(date +%s)) / 60)) min"
+        redraw=1
+        [ "$oepnv_on" = 1 ] && oepnv_fetched=1   # refresh() rides ÖPNV along
+    elif [ "$oepnv_on" = 1 ] && [ "$OEPNV_FETCH_INTERVAL" -gt 0 ] && [ "$now" -ge "$oepnv_fetch_due" ]; then
+        # own small Wi-Fi cycle just for ÖPNV (no weather refresh due)
+        wifi 1
+        fetch_oepnv
+        wifi 0
+        redraw=1
+        oepnv_fetched=1
+        echo "$(date) oepnv-only refresh"
+    fi
+    if [ "$oepnv_fetched" = 1 ] && [ "$OEPNV_FETCH_INTERVAL" -gt 0 ]; then
+        oepnv_fetch_due=$(next_after "$(date +%s)" "$OEPNV_FETCH_INTERVAL")
+    fi
+    # WLAN-free ÖPNV redraw: past departures are dropped in render.awk so the
+    # tile keeps showing the real next one; screen.key still skips the frame
+    # when nothing changed (no extra e-ink flash).
+    if [ "$oepnv_on" = 1 ] && [ "$OEPNV_RENDER_INTERVAL" -gt 0 ] && [ "$now" -ge "$oepnv_render_due" ]; then
+        oepnv_render_due=$(next_after "$(date +%s)" "$OEPNV_RENDER_INTERVAL")
         redraw=1
     fi
     if [ -n "$redraw" ]; then
@@ -572,6 +607,10 @@ $(grep -v '|Aktualisiert ' "$DIR/screen.new")"
     if [ "$SLEEP" = 1 ] && [ "$view" = home ] && [ $(($(date +%s) - touched)) -ge "$IDLE" ]; then
         wake=$due
         [ "$midnight" -lt "$wake" ] && wake=$midnight
+        if [ "$oepnv_on" = 1 ]; then
+            [ "$OEPNV_FETCH_INTERVAL" -gt 0 ] && [ "$oepnv_fetch_due" -lt "$wake" ] && wake=$oepnv_fetch_due
+            [ "$OEPNV_RENDER_INTERVAL" -gt 0 ] && [ "$oepnv_render_due" -lt "$wake" ] && wake=$oepnv_render_due
+        fi
         suspend_until "$wake"
     else
         sleep 1
