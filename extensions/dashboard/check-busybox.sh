@@ -239,5 +239,10 @@ same_oepnv "oepnv view" "$CSV" -v view=oepnv -v epoch=1793821500
 same_oepnv "oepnv tile" "$CSV" -v view=home -v epoch=1793821500
 same_oepnv "oepnv stale" "$CSV" -v view=oepnv -v epoch=1793821500 -v oepnv_stale=1
 same_oepnv "oepnv no weather" "$CSV.empty" -v view=oepnv -v epoch=1793821500
+# Direction filters on the home tile: ASCII and umlaut headsign substrings must
+# match identically on host and busybox awk (tolower is byte-wise on busybox).
+same_oepnv "oepnv tile filter ascii" "$CSV" -v view=home -v epoch=1793821500 -v oepnv_filter_tram="nordstadt"
+same_oepnv "oepnv tile filter umlaut" "$CSV" -v view=home -v epoch=1793821500 -v oepnv_filter_tram="über"
+same_oepnv "oepnv tile filter none" "$CSV" -v view=home -v epoch=1793821500 -v oepnv_filter_tram="Gibtsnicht"
 rm -f "$CSV" "$CSV.cold" "$CSV.empty" "$DATES" "$DATES_UMLAUT" "$MUELL" "$AIR" "$NAS" "$OEPNV"
 [ $fail = 0 ] && echo ok || exit 1

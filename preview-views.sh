@@ -52,14 +52,17 @@ awk -v place=Beispielstadt -v batt=87 -v utc=1800 -v epoch=1793821500 -v view=ho
     -v nas_file=preview-nas.txt -v nas_on=1 -v nas_label=NAS -v nas_stale=0 \
     -f "$R" preview-weather.csv "$DATES" "$MUELL" preview-air.csv preview-nas.txt \
     | "$PY" tools/preview.py > preview-home-air.html
-# ÖPNV detail view (third nav tab) and home with the ÖPNV tile in the left
-# third-row slot (slot priority ÖPNV > Luft > NAS).
+# ÖPNV detail view (own view, opened from the home tile) and home with the
+# ÖPNV tile in the left third-row slot (slot priority ÖPNV > Luft > NAS).
+# The home preview sets direction filters so the tile shows the SECOND
+# departure per stop (Nordstadt / Südviertel) — the detail view stays unfiltered.
 awk -v place=Beispielstadt -v batt=87 -v utc=1800 -v epoch=1793821500 -v view=oepnv \
     -v oepnv_file=preview-oepnv.txt -v oepnv_on=1 -v oepnv_stale=0 \
     -f "$R" preview-weather.csv preview-oepnv.txt \
     | "$PY" tools/preview.py > preview-oepnv.html
 awk -v place=Beispielstadt -v batt=87 -v utc=1800 -v epoch=1793821500 -v view=home -v dates_file="$DATES" -v muell_file="$MUELL" \
     -v oepnv_file=preview-oepnv.txt -v oepnv_on=1 -v oepnv_stale=0 \
+    -v oepnv_filter_tram="Nordstadt" -v oepnv_filter_bus="Südviertel" \
     -v air_file=preview-air.csv -v air_on=1 \
     -v nas_file=preview-nas.txt -v nas_on=1 -v nas_label=NAS -v nas_stale=0 \
     -f "$R" preview-weather.csv "$DATES" "$MUELL" preview-oepnv.txt preview-air.csv preview-nas.txt \

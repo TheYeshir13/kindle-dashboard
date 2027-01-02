@@ -27,6 +27,8 @@ pin loop.sh 'AIR_FILE=${AIR_FILE:-$DIR/air.csv}'
 pin loop.sh 'NAS_FILE=${NAS_FILE:-$DIR/nas.txt}'
 pin loop.sh 'OEPNV_STOP_ID_TRAM=""'
 pin loop.sh 'OEPNV_STOP_ID_BUS=""'
+pin loop.sh 'OEPNV_FILTER_TRAM=""'
+pin loop.sh 'OEPNV_FILTER_BUS=""'
 pin loop.sh 'OEPNV_FILE=${OEPNV_FILE:-$DIR/oepnv.txt}'
 pin config.example.sh 'PLACE="Beispielstadt"'
 pin config.example.sh 'OPEN_METEO_URL='
@@ -64,8 +66,8 @@ fi
 cat >> "$TMP/prefix.sh" <<'EOF'
 printf '%s\n' "$PLACE" "$LAT" "$LON" "$TIMEZONE" "$URL" "$DATES_FILE" "$MUELL_FILE"
 printf 'AIR_QUALITY=%s NAS_URL=%s\nAIR_FILE=%s\nNAS_FILE=%s\n' "$AIR_QUALITY" "$NAS_URL" "$AIR_FILE" "$NAS_FILE"
-printf 'OEPNV_ON=%s TRAM=%s BUS=%s TABS=%s,%s FILE=%s\n' \
-    "$oepnv_on" "$OEPNV_STOP_ID_TRAM" "$OEPNV_STOP_ID_BUS" "$NAV_TAB2_X" "$NAV_TAB3_X" "$OEPNV_FILE"
+printf 'OEPNV_ON=%s TRAM=%s BUS=%s FILTER=%s,%s FILE=%s\n' \
+    "$oepnv_on" "$OEPNV_STOP_ID_TRAM" "$OEPNV_STOP_ID_BUS" "$OEPNV_FILTER_TRAM" "$OEPNV_FILTER_BUS" "$OEPNV_FILE"
 if [ "${CONFIG_TEST_INPUTS:-0}" = 1 ]; then
     prepare_input "$CONFIG_TEST_ROOT/success/nested/dates.txt"
     input_success_rc=$?
@@ -114,6 +116,8 @@ AIR_QUALITY=1
 NAS_URL="http://nas.example.lan:8080/health"
 OEPNV_STOP_ID_TRAM="de-DELFI_de:example:tram"
 OEPNV_STOP_ID_BUS="de-DELFI_de:example:bus"
+OEPNV_FILTER_TRAM="Stadtmitte"
+OEPNV_FILTER_BUS="Hauptbahnhof"
 EOF
 cat > "$TMP/config-absolute.sh" <<EOF
 PLACE="Absolute Test"
@@ -181,7 +185,7 @@ expect "$default_config" "$TMP/empty/local/muell.ics"
 expect "$default_config" 'AIR_QUALITY=0 NAS_URL='
 expect "$default_config" "AIR_FILE=$TMP/empty/air.csv"
 expect "$default_config" "NAS_FILE=$TMP/empty/nas.txt"
-expect "$default_config" "OEPNV_ON=0 TRAM= BUS= TABS=668,99999 FILE=$TMP/empty/oepnv.txt"
+expect "$default_config" "OEPNV_ON=0 TRAM= BUS= FILTER=, FILE=$TMP/empty/oepnv.txt"
 
 # Documented relative assignments must see LOCAL_DIR initialized by loop.sh.
 run_prefix "$TMP/relative.out" env -i \
@@ -203,7 +207,7 @@ $TMP/empty/local/muell.ics
 AIR_QUALITY=1 NAS_URL=http://nas.example.lan:8080/health
 AIR_FILE=$TMP/empty/air.csv
 NAS_FILE=$TMP/empty/nas.txt
-OEPNV_ON=1 TRAM=de-DELFI_de:example:tram BUS=de-DELFI_de:example:bus TABS=545,790 FILE=$TMP/empty/oepnv.txt"
+OEPNV_ON=1 TRAM=de-DELFI_de:example:tram BUS=de-DELFI_de:example:bus FILTER=Stadtmitte,Hauptbahnhof FILE=$TMP/empty/oepnv.txt"
 [ "$relative_config" = "$expected_relative" ] || {
     echo 'relative config did not override defaults, URL and input paths correctly'
     printf '%s\n' "$relative_config"
@@ -230,7 +234,7 @@ $TMP/absolute-muell
 AIR_QUALITY=0 NAS_URL=
 AIR_FILE=$TMP/absolute-air
 NAS_FILE=$TMP/absolute-nas
-OEPNV_ON=0 TRAM= BUS= TABS=668,99999 FILE=$TMP/absolute-oepnv"
+OEPNV_ON=0 TRAM= BUS= FILTER=, FILE=$TMP/absolute-oepnv"
 [ "$absolute_config" = "$expected_absolute" ] || {
     echo 'absolute config did not override defaults, URL and input paths correctly'
     printf '%s\n' "$absolute_config"
